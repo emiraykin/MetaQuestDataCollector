@@ -7,8 +7,16 @@ embodiment: franka_single
 scene: cups_table
 plugin: task.py:StackCupsTask
 objects:                     # bottom to top
-  green_cup: {asset: cups/ycb_cup_g, rgba: [0.2, 0.7, 0.3, 1], label: green cup}   # YCB 065-g, 8.7 cm
-  red_cup:   {asset: cups/ycb_cup_c, rgba: [0.9, 0.3, 0.2, 1], label: red cup}     # YCB 065-c, 6.5 cm
+  green_cup: {
+    asset: cups/ycb_cup_g,
+    rgba: [0.2, 0.7, 0.3, 1],
+    label: green cup
+  }   # YCB 065-g, 8.7 cm
+  red_cup: {
+    asset: cups/ycb_cup_c,
+    rgba: [0.9, 0.3, 0.2, 1],
+    label: red cup
+  }     # YCB 065-c, 6.5 cm
 params:
   # Start state, as the toy's ManipulationEnv.reset(): the arm at home_q plus uniform noise of total width
   # arm_noise (rad) per joint, the cups at random spots in a rectangle given relative to the arm base, each at
@@ -24,10 +32,36 @@ stages:
   - name: red_in_green
     object: red_cup
     label: red cup in the green cup
-    when: {relative_pose: {object: red_cup, base: green_cup, pos: [0, 0, 0.0275], yaw_deg: null, tol_pos: 0.0225,
-                           tol_rot_deg: 18}}
+    when: {relative_pose: {
+      object: red_cup, 
+      base: green_cup, 
+      pos: [0, 0, 0.0275], 
+      yaw_deg: null, 
+      tol_pos: 0.0225,
+      tol_rot_deg: 18
+    }}
+  - name: retreat
+    object: red_cup
+    label: arm retreated from cups
+    when: {
+      not: { 
+        tcp_distance: {
+          arm: arm,
+          object: red_cup,
+          yaw_deg: null,
+          min_dist: 0.15,
+        }
+      }
+    }
+    
+
 success:
-  all: [{stage: red_in_green}, {not_held: any}, {at_rest: {objects: all, max_speed: 0.02}}]
+  all: [
+    {stage: red_in_green},
+    {stage: retreat},
+    {not_held: any},
+    {at_rest: {objects: all, max_speed: 0.02}}
+  ]
 events:
   - {on: stage_reached, cue: placed, toast: "{stage}"}
   - {on: success, cue: complete}

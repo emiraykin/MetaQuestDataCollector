@@ -20,6 +20,7 @@ dependencies = [
     "daqp>=0.5",
     "fast-simplification>=0.2.0",
     "gymnasium>=1.0",       # xrcollect.gym_env: every task as a Gymnasium environment (RL)
+    "mujoco-stubs>=4.0.0.1",
 ]
 
 [project.optional-dependencies]

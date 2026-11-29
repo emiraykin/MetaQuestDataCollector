@@ -15,7 +15,8 @@ import numpy as np
 
 @dataclass
 class Bound:
-    """An adapter's indices into one compiled model (the scene, or a robots-only IK/safety model)."""
+    """An adapter's indices into one compiled model (the scene, 
+    or a robots-only IK/safety model)."""
     arms: list[str]
     n_joints: int                 # arm joints per arm
     qadr: np.ndarray              # (n_arms * n_joints,) qpos addresses of the arm joints

@@ -71,10 +71,12 @@ class Task(Protocol):
 
 
 def default_held(world: World, data: mujoco.MjData) -> dict[str, str | None]:
-    """Per arm, the object every finger of its gripper touches (None if none): the default `held`."""
+    """Per arm, the object every finger of its gripper touches (None if none): 
+    the default `held`."""
     m, b = world.model, world.bound
     obj_of = {world.body[o]: i for i, o in enumerate(world.objects)}
-    finger_of = {bid: (a, f) for a, fingers in enumerate(b.finger_bodies) for f, bid in enumerate(fingers)}
+    finger_of = {bid: (a, f) for a, fingers in enumerate(b.finger_bodies)
+                 for f, bid in enumerate(fingers)}
     touch: dict[tuple[int, int], set[int]] = {k: set() for k in finger_of.values()}
     gb = m.geom_bodyid
     for g1, g2 in zip(data.contact.geom1, data.contact.geom2):

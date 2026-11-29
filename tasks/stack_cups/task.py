@@ -34,7 +34,8 @@ class StackCupsTask(DeclarativeTask):
         lo = np.array([s["x"][0], s["y"][0]])
         span = np.array([s["x"][1] - s["x"][0], s["y"][1] - s["y"][0]])
         xy = [lo + rng.random(2) * span]
-        for _ in self.cups[1:]:  # as in the toy: only the previous cup is kept at a distance
+        # Poission disk sampling to ensure minimal cup distance
+        for _ in self.cups[1:]:
             while True:
                 p = lo + rng.random(2) * span
                 if np.linalg.norm(p - xy[-1]) >= s["min_dist"]:
@@ -58,11 +59,3 @@ class StackCupsTask(DeclarativeTask):
         d = data.xpos[up] - data.xpos[lo]
         return bool(np.all(np.abs(d[:2]) <= S["tol_xy"]) and S["dz"][0] <= d[2] <= S["dz"][1])
 
-    def stage_flags(self, model, data) -> np.ndarray:
-        """Stage k: cup k+1 sits in cup k, and every cup below is stacked too."""
-        flags = np.zeros(len(self.stage_names), bool)
-        for k in range(len(flags)):
-            if not self.cups_stacked(data, self.cups[k], self.cups[k + 1]):
-                break
-            flags[k] = True
-        return flags

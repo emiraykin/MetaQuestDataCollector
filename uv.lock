@@ -2,10 +2,10 @@ version = 1
 revision = 5
 requires-python = "==3.12.*"
 resolution-markers = [
-    "(platform_machine == 'AMD64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')",
+    "(platform_machine == 'AMD64' or platform_machine == 'x86_64') and sys_platform == 'linux'",
     "platform_machine == 'arm64' and sys_platform == 'darwin'",
     "sys_platform == 'win32'",
-    "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'arm64' and sys_platform == 'linux')",
+    "(platform_machine == 'aarch64' or platform_machine == 'arm64') and sys_platform == 'linux'",
     "(platform_machine != 'AMD64' and platform_machine != 'aarch64' and platform_machine != 'arm64' and platform_machine != 'x86_64' and sys_platform == 'linux') or (sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32')",
     "platform_machine != 'arm64' and sys_platform == 'darwin'",
 ]
@@ -709,7 +709,7 @@ dataset = [
     { name = "jsonlines" },
     { name = "pandas" },
     { name = "pyarrow" },
-    { name = "torchcodec", marker = "(platform_machine == 'arm64' and sys_platform == 'darwin') or (platform_machine == 'AMD64' and sys_platform == 'linux') or (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'arm64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or sys_platform == 'win32'" },
+    { name = "torchcodec", marker = "platform_machine == 'arm64' and (sys_platform == 'darwin' or sys_platform == 'linux') or (platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' or sys_platform == 'win32'" },
 ]
 training = [
     { name = "accelerate" },
@@ -718,7 +718,7 @@ training = [
     { name = "jsonlines" },
     { name = "pandas" },
     { name = "pyarrow" },
-    { name = "torchcodec", marker = "(platform_machine == 'arm64' and sys_platform == 'darwin') or (platform_machine == 'AMD64' and sys_platform == 'linux') or (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'arm64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or sys_platform == 'win32'" },
+    { name = "torchcodec", marker = "platform_machine == 'arm64' and (sys_platform == 'darwin' or sys_platform == 'linux') or (platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' or sys_platform == 'win32'" },
     { name = "trackio" },
     { name = "trackio", extra = ["apple-gpu"], marker = "sys_platform == 'darwin'" },
     { name = "trackio", extra = ["gpu"], marker = "sys_platform != 'darwin'" },
@@ -839,6 +839,19 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/2d/e5/d2ac34f1f4e06fcdd05c1e85741cb2adf5a23642fafe43545113b2d5832d/mujoco_core-4.0.1-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:a401eaea5295a29d50c6fdfdb8df8d73c525ab2153751f91c36bd6ccdff95822", size = 8961229, upload-time = "2026-11-11T16:18:58.461Z" },
     { url = "https://files.pythonhosted.org/packages/f5/b0/7848d860e0a8262cfc6c504affcf9a481f17d198cd00c9ca0bcad32de159/mujoco_core-4.0.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:efbfb6e8f2bd63c5f19473f8093f01696937ef453d647b3c7a92620f5873b845", size = 9684944, upload-time = "2026-11-11T16:19:01.02Z" },
     { url = "https://files.pythonhosted.org/packages/d6/9e/e7238fdc9ca2f0dd53de15702b3ff16f603ee1148cb4666c5e7a8cdecc01/mujoco_core-4.0.1-cp312-cp312-win_amd64.whl", hash = "sha256:296f4d02b58df353a3fd6fc1b4fcea180c1622660a36b54d547db1ac8d67bc55", size = 8222366, upload-time = "2026-11-11T16:19:03.192Z" },
+]
+
+[[package]]
+name = "mujoco-stubs"
+version = "4.0.0.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c8/72/30b036cb415f9aa2fd544e18c53d7135e3f3654024d5c7079ff944033316/mujoco_stubs-4.0.0.1.tar.gz", hash = "sha256:c17c5c5d3d6c0c22678489e00561efacfe68132dc8f8957d7939644acc15abd2", size = 212201, upload-time = "2026-11-06T20:11:32.725Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ea/03/54096564741db7db73a1f70ce5dec868f958f700262dd8487d492331b5dd/mujoco_stubs-4.0.0.1-py3-none-any.whl", hash = "sha256:19d5aa31f3fde3a47ecf8670d59cf70e063b31b96e640de28dfa15a45a5eac59", size = 126131, upload-time = "2026-11-06T20:11:30.886Z" },
 ]
 
 [[package]]
@@ -1840,6 +1853,7 @@ dependencies = [
     { name = "h5py" },
     { name = "mink" },
     { name = "mujoco" },
+    { name = "mujoco-stubs" },
     { name = "numpy" },
     { name = "pillow" },
     { name = "pydantic" },
@@ -1879,6 +1893,7 @@ requires-dist = [
     { name = "lerobot", extras = ["dataset", "viz", "training"], marker = "extra == 'train'" },
     { name = "mink", specifier = ">=0.0.5" },
     { name = "mujoco", specifier = ">=3.2" },
+    { name = "mujoco-stubs", specifier = ">=4.0.0.1" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "pillow", specifier = ">=10.0" },
     { name = "pydantic", specifier = ">=2.6" },

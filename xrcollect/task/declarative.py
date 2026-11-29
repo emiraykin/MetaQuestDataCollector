@@ -23,8 +23,10 @@ class DeclarativeTask:
         self.stages = t.get("stages", [])
         self.stage_names = [s["name"] for s in self.stages]
         self._stage_preds = [compile_predicate(s["when"]) for s in self.stages]
-        self._stage_objects = [s.get("object") or predicate_object(s["when"]) for s in self.stages]
-        self._success = compile_predicate(t["success"]) if t.get("success") else None
+        self._stage_objects = [s.get("object") or predicate_object(s["when"])
+                               for s in self.stages]
+        self._success = compile_predicate(t["success"]) if t.get("success") \
+                else None
         self.world: World | None = None
         self.snaps = SnapSet(self.snap_pairs())
 
@@ -79,13 +81,19 @@ class DeclarativeTask:
         w = self.world
         if self._success is not None:
             flags = self.stage_flags(model, data)
-            return bool(self._success(w, data, dict(zip(self.stage_names, flags.tolist()))))
+            return bool(self._success(
+                w, data, 
+                dict(zip(self.stage_names, flags.tolist()))
+            ))
         # Default: every stage done, nothing held, everything at rest.
         if self.stage_names and self.progress(model, data) < len(self.stage_names):
             return False
         if any(o is not None for o in self.held(model, data).values()):
+            # If gripper is still holding/touching any object, we're not done
             return False
-        return all(np.linalg.norm(data.qvel[w.vadr[o]:w.vadr[o] + 3]) < 0.02 for o in w.objects)
+        # all objects are stationary
+        return all(np.linalg.norm(
+            data.qvel[w.vadr[o]:w.vadr[o] + 3]) < 0.02 for o in w.objects)
 
     def after_step(self, model, data) -> list[TaskEvent]:
         return self.snaps.update(model, data)
