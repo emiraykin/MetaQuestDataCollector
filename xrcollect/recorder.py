@@ -12,7 +12,9 @@ meta (file attrs):
   logic, plugin source), config_yaml (platform settings), scene_hash, camera_names, arms, objects, action_names,
   stage_names, contact_kinds, fixture_joints
   optional: branched_from, branch_step (a take that took over from a replayed episode at that step; sim/state[0]
-  is that episode's sim/state[branch_step]); generated_from, retimed_from, generation (derived episodes)
+  is that episode's sim/state[branch_step]); generated_from, retimed_from, generation (derived episodes);
+  corrected_from (the operator marked the take as a correction from this step on: steps before it are the
+  attempt as it went, steps from it on are corrected; exporters write it as a per-frame `corrected` flag)
 
 /time                         (T,)          sim time [s]
 /wall_time                    (T,)          host monotonic time [s]
@@ -236,7 +238,8 @@ def next_episode_path(out_dir: Path) -> Path:
 
 
 LIST_KEYS = ("success", "duration_s", "num_steps", "input_mode", "operator", "session", "created_at", "source",
-             "task", "task_version", "seed", "branched_from", "branch_step", "generated_from", "retimed_from")
+             "task", "task_version", "seed", "branched_from", "branch_step", "generated_from", "retimed_from",
+             "corrected_from")
 
 
 def list_episodes(out_dir: Path) -> list[dict]:
@@ -303,6 +306,7 @@ class Recorder:
         self.t_start = 0.0
         self.success_since: float | None = None
         self.success_seen = False
+        self.corrected_from: int | None = None   # step from which the operator marked the take as corrected
         self.auto_stop = True
         self.saved_count = 0
         self.discarded_count = 0
@@ -356,17 +360,28 @@ class Recorder:
             path = next_episode_path(self.out_dir)
         meta = episode_meta(self.cfg, env, len(self.steps), self.success_seen if success is None else bool(success),
                             input_mode=input_mode, source=source)
+        if self.corrected_from is not None:
+            meta["corrected_from"] = self.corrected_from
         meta.update(extra or {})
         self._pending = self._writer.submit(write_episode, path, self.steps, meta)
         self.saved_count += 1
         self._clear()
         return str(path)
 
+    def mark_corrected(self) -> bool:
+        """Label the rest of the take as corrected, from the next step on. Only while recording, and only once:
+        returns False if not recording or already marked."""
+        if self.state != RecState.RECORDING or self.corrected_from is not None:
+            return False
+        self.corrected_from = len(self.steps)
+        return True
+
     def _clear(self) -> None:
         self.state = RecState.IDLE
         self.steps = []
         self.success_since = None
         self.success_seen = False
+        self.corrected_from = None
 
     # -- per control tick ------------------------------------------------------------------
     def tick(self, now: float) -> None:
@@ -377,6 +392,7 @@ class Recorder:
             self.steps = []
             self.success_since = None
             self.success_seen = False
+            self.corrected_from = None
 
     def append(self, now: float, step: dict, success: bool) -> bool:
         """Store one step while recording. Returns True if auto-stop fired (success held long enough)."""

@@ -145,7 +145,8 @@ filter → physics → recorder) → binary pose frames back to the headset + JS
   REVIEW → save/discard. Images are never recorded. DART noise (`record.action_noise`) perturbs executed, not
   recorded, targets; `Env.executed_targets` recovers what was sent from `sim/state`. Recorded actions replay
   bit-exactly from `sim/state[0]` (`xrc resim`, tests). "Take over here" (`replay_branch`, `_start_branch`) writes
-  `branched_from` / `branch_step`.
+  `branched_from` / `branch_step`. Right B while recording (`mark_corrected`, BUTTONS `commands` per recorder
+  state; in review it still discards) writes `corrected_from`; exporters turn it into a per-frame `corrected` flag.
 - **Replaying an episode**: `env_from_episode(meta)` (its own bundle + `scene_hash` check), never an `Env` from the
   current config. The runtime switches to the episode's scene if it differs and emits `scene_changed`.
 - **Hot reload + editing** (`editor.py`): edits are small ops applied to the task YAML with ruamel.yaml (comments

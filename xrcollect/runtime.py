@@ -428,6 +428,12 @@ class Runtime:
             if rec.discard():
                 self._toast("Take discarded", "warn")
                 self._reset_scene()
+        elif name == "mark_corrected":   # the rest of the take is a correction (recorder.corrected_from)
+            if rec.mark_corrected():
+                self._toast(f"Corrected from {rec.corrected_from / rec.fps:.1f} s on", "warn")
+                self._cue("marked")
+            elif rec.recording:
+                self._toast(f"Already marked at {rec.corrected_from / rec.fps:.1f} s", "warn")
         elif name == "reset":
             rec.discard()
             self._end_replay()
@@ -593,7 +599,7 @@ class Runtime:
             self.env.set_state(b["state"])
             with self._input_lock:
                 frame = self._input
-            out = self.teleop.update(frame, now, self.dt)  # only for the buttons (cancel); the arms stay put
+            out = self.teleop.update(frame, now, self.dt, self.recorder.state.value)  # buttons only (cancel)
             for cmd in out.commands:
                 self._handle(cmd, {}, now)
             if self._branch is not None and self._branch["frozen"]:
@@ -778,7 +784,7 @@ class Runtime:
         with self._input_lock:
             frame = self._input
             input_hz = self._input_rate
-        out = self.teleop.update(frame, now, self.dt)
+        out = self.teleop.update(frame, now, self.dt, self.recorder.state.value)
         self._hand_of = dict(out.hand_of)
         for cmd in out.commands:
             self._handle(cmd, {}, now)
@@ -861,7 +867,7 @@ class Runtime:
         """While nothing is driven (replay, edit mode) the controller buttons still send their commands."""
         with self._input_lock:
             frame = self._input
-        out = self.teleop.update(frame, now, self.dt)
+        out = self.teleop.update(frame, now, self.dt, self.recorder.state.value)
         self._hand_of = dict(out.hand_of)
         self.teleop.release_all()
         for cmd in out.commands:
@@ -1061,6 +1067,7 @@ class Runtime:
             "countdown": round(rec.countdown_left(now), 2),
             "elapsed": round(rec.elapsed(now), 2),
             "steps": len(rec.steps),
+            "corrected_s": None if rec.corrected_from is None else round(rec.corrected_from / rec.fps, 2),
             "auto_stop": rec.auto_stop,
             "success": bool(success),
             "success_seen": rec.success_seen,

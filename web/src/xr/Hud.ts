@@ -60,7 +60,10 @@ export class Hud {
     if (s.edit) { label = "EDIT"; color = THEME.accent; sub = "Physics paused  ·  grab objects"; }
     else if (s.replay) { label = "REPLAY"; color = THEME.accent; sub = `${(s.replay.i / s.replay.fps).toFixed(1)} / ${(s.replay.n / s.replay.fps).toFixed(1)} s`; }
     else if (s.rec_state === "countdown") { label = `${Math.ceil(s.countdown)}`; color = THEME.warn; sub = s.branch ? "Taking over: get ready" : "Get ready"; }
-    else if (s.rec_state === "recording") { label = `REC ${fmtTime(s.elapsed)}`; color = THEME.rec; sub = `${s.steps} steps`; }
+    else if (s.rec_state === "recording") {
+      label = `REC ${fmtTime(s.elapsed)}`; color = THEME.rec;
+      sub = s.corrected_s != null ? `${s.steps} steps  ·  corrected from ${fmtTime(s.corrected_s)}` : `${s.steps} steps`;
+    }
     else if (s.rec_state === "review") {
       label = s.success_seen ? "SUCCESS" : "REVIEW"; color = s.success_seen ? THEME.ok : THEME.warn;
       sub = ctrl ? "X save  ·  B discard  ·  or the card" : "Save or discard on the card";

@@ -104,11 +104,38 @@ def test_buttons_send_the_commands_of_the_one_table(rt):
     ticks(rt, 2, controllers(right_primary=1.0))           # A: record
     assert rt.recorder.state in (RecState.COUNTDOWN, RecState.RECORDING)
     ticks(rt, 5, controllers())
-    ticks(rt, 2, controllers(right_secondary=1.0))         # B: discard
+    ticks(rt, 2, controllers(right_secondary=1.0))         # B while recording: mark corrected, not discard
+    assert rt.recorder.state == RecState.RECORDING and rt.recorder.corrected_from is not None
+    ticks(rt, 2, controllers(right_primary=1.0))           # A: stop
+    assert rt.recorder.state == RecState.REVIEW
+    ticks(rt, 2, controllers())
+    ticks(rt, 2, controllers(right_secondary=1.0))         # B in review: discard
     assert rt.recorder.state == RecState.IDLE and rt.recorder.discarded_count == 1
     table = command_table()
     assert len(table) == len(BUTTONS) and {"hand", "button", "label"} <= set(table[0])
     assert any(b["command"] == "save" and b["hand"] == "l" and b["button"] == "primary" for b in table)
+
+
+def test_marking_a_take_as_corrected_saves_the_step_it_started(rt, events):
+    rt._handle("mark_corrected", {}, time.monotonic())     # not recording: nothing to mark
+    assert rt.recorder.corrected_from is None
+    rt._handle("record_toggle", {}, time.monotonic())
+    ticks(rt, 40, controllers())
+    rt._handle("mark_corrected", {}, time.monotonic())
+    at = rt.recorder.corrected_from
+    assert at is not None and at > 0 and any(e.get("type") == "sound" and e["name"] == "marked" for e in events)
+    ticks(rt, 20, controllers())
+    rt._handle("mark_corrected", {}, time.monotonic())     # the first press counts
+    assert rt.recorder.corrected_from == at
+    ticks(rt, 5, controllers())
+    assert rt.status()["corrected_s"] == round(at / rt.recorder.fps, 2)
+    rt._handle("record_toggle", {}, time.monotonic())
+    rt._handle("save", {}, time.monotonic())
+    rt.recorder.flush()
+    path = next(e["path"] for e in events if e.get("type") == "saved")
+    meta, _ = read_episode(Path(path))
+    assert meta["corrected_from"] == at
+    assert rt.recorder.corrected_from is None              # the next take starts unmarked
 
 
 def test_recorded_action_is_the_executed_one_and_dart_drift_is_not_in_it(cfg):

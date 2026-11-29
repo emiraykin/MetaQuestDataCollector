@@ -21,6 +21,7 @@ const CUES: Record<string, { tones?: Tone[]; noise?: { d: number; g: number; hp:
   table: { tones: [{ f: 170, f2: 90, d: 0.09, g: 0.2 }] },
   rec_start: { tones: [{ f: 880, d: 0.08, g: 0.12 }, { f: 880, t: 0.12, d: 0.16, g: 0.14 }] },
   saved: { tones: [{ f: 659, d: 0.09, g: 0.12 }, { f: 988, t: 0.09, d: 0.22, g: 0.12 }] },
+  marked: { tones: [{ f: 988, d: 0.08, g: 0.12 }, { f: 659, t: 0.1, d: 0.18, g: 0.12 }] },
   out_of_reach: { tones: [{ f: 300, d: 0.07, g: 0.1, type: "triangle" }, { f: 300, t: 0.13, d: 0.07, g: 0.1, type: "triangle" }] },
 };
 

@@ -103,6 +103,7 @@ export interface Status {
   countdown: number;
   elapsed: number;
   steps: number;
+  corrected_s: number | null;     // time into the current take from which it is marked as corrected (right B)
   auto_stop: boolean;
   success: boolean;
   success_seen: boolean;
@@ -173,6 +174,7 @@ export interface ButtonHint {
   command: string | null;
   label: string;
   labels?: Partial<Record<RecState, string>>; // label per recorder state
+  commands?: Partial<Record<RecState, string>>; // another command in these recorder states
   when?: RecState[];                          // lit only in these states
   client?: "menu" | "clutch" | "gripper";     // handled without a server command
 }
@@ -203,6 +205,7 @@ export interface EpisodeRow {
   seed: number;
   branched_from: string | null;
   branch_step: number | null;
+  corrected_from: number | null;  // the operator marked the take as corrected from this step on
   generated_from: string | null;
   retimed_from: string | null;
   tags: string[];

@@ -6,6 +6,7 @@
   /observation/environment_state (T, E) float32   (only with layout.env_state)
   /observation/images/<camera>  (T, H, W, 3) uint8, gzip
   /action                       (T, A) float32
+  /corrected                    (T,) bool      the operator marked the take as corrected at or before this frame
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ class Hdf5Exporter:
                 f.create_dataset(f"observation/images/{cam}", data=imgs, compression="gzip", compression_opts=4,
                                  chunks=(1, *imgs.shape[1:]))
             f.create_dataset("action", data=frames["action"])
+            f.create_dataset("corrected", data=frames["corrected"].astype(bool))
         self.n += 1
 
     def finish(self) -> dict:

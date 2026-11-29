@@ -149,13 +149,15 @@ class ArmClutch:
 # -- buttons ---------------------------------------------------------------------------------------
 # The ONE button table. Rising-edge buttons with a `command` are sent to the runtime by ControllerMapper; the rest
 # is handled where noted. The headset's button labels are generated from this table (GET /api/commands), so they
-# can't drift from what the buttons do. `when` names the recorder states in which the hint is lit.
+# can't drift from what the buttons do. `when` names the recorder states in which the hint is lit; `commands`
+# gives a button another command in some recorder states (`button_command`).
 BUTTON_NAMES = {B_TRIGGER: "trigger", B_SQUEEZE: "squeeze", B_PRIMARY: "primary", B_SECONDARY: "secondary",
                 B_STICK_PRESS: "stick", B_MENU: "menu"}
 BUTTONS = [
     {"hand": "r", "button": B_PRIMARY, "command": "record_toggle", "label": "Record / Stop",
      "labels": {"idle": "Record", "countdown": "Cancel", "recording": "Stop", "review": ""}},
-    {"hand": "r", "button": B_SECONDARY, "command": "discard", "label": "Discard", "when": ["recording", "review"]},
+    {"hand": "r", "button": B_SECONDARY, "command": "discard", "label": "Discard", "when": ["recording", "review"],
+     "commands": {"recording": "mark_corrected"}, "labels": {"recording": "Corrected from here"}},
     {"hand": "l", "button": B_PRIMARY, "command": "save", "label": "Save", "when": ["recording", "review"]},
     {"hand": "l", "button": B_SECONDARY, "command": None, "label": "Menu", "client": "menu"},
     {"hand": "l", "button": B_STICK_PRESS, "command": "recenter", "label": "Recenter"},
@@ -164,7 +166,12 @@ BUTTONS = [
     {"hand": "l", "button": B_TRIGGER, "command": None, "label": "Gripper", "client": "gripper"},
     {"hand": "r", "button": B_TRIGGER, "command": None, "label": "Gripper", "client": "gripper"},
 ]
-CONTROLLER_COMMANDS = {(b["hand"], b["button"]): b["command"] for b in BUTTONS if b["command"]}
+CONTROLLER_COMMANDS = {(b["hand"], b["button"]): b for b in BUTTONS if b["command"]}
+
+
+def button_command(button: dict, rec_state: str) -> str:
+    """The command a button sends in this recorder state."""
+    return button.get("commands", {}).get(rec_state, button["command"])
 
 
 def command_table() -> list[dict]:
@@ -186,20 +193,20 @@ class ControllerMapper:
         """Switch the clutch off. A grip still held down doesn't count as a new press."""
         self.engaged = False
 
-    def update(self, h: HandInput) -> tuple[bool, float, list[str]]:
-        """Returns (engaged, gripper open fraction, commands)."""
+    def update(self, h: HandInput, rec_state: str = "idle") -> tuple[bool, float, list[str]]:
+        """Returns (engaged, gripper open fraction, commands); rec_state picks a button's command (`commands`)."""
         down = h.buttons[B_SQUEEZE] > (self.GRIP_OFF if self.grip_down else self.GRIP_ON)
         if down and not self.grip_down:
             self.engaged = not self.engaged
         self.grip_down = down
         gripper = 1.0 - float(h.buttons[B_TRIGGER])
         commands = []
-        for (side, b), cmd in CONTROLLER_COMMANDS.items():
+        for (side, b), button in CONTROLLER_COMMANDS.items():
             if side != self.side:
                 continue
             pressed = h.buttons[b] > 0.5
             if pressed and not self.prev_buttons.get(b, False):
-                commands.append(cmd)
+                commands.append(button_command(button, rec_state))
             self.prev_buttons[b] = pressed
         return self.engaged, gripper, commands
 
@@ -379,7 +386,8 @@ class Teleop:
         self.release_all()
 
     # -- per control tick ----------------------------------------------------------------------------
-    def update(self, frame: InputFrame | None, now: float, dt: float) -> TeleopOutput:
+    def update(self, frame: InputFrame | None, now: float, dt: float, rec_state: str = "idle") -> TeleopOutput:
+        """rec_state: the recorder's state, which picks what some buttons send (BUTTONS `commands`)."""
         out = TeleopOutput(targets={}, grippers=np.ones(len(self.arms)), engaged={}, tracked={})
         stale = frame is None or (now - frame.recv_time) > INPUT_TIMEOUT_S
         want_src = SRC_CONTROLLER if self.mode == "controllers" else SRC_HAND
@@ -400,7 +408,7 @@ class Teleop:
                     st.driver = None
                 continue
             if self.mode == "controllers":
-                engage, gripper, cmds = hs.ctrl.update(h)
+                engage, gripper, cmds = hs.ctrl.update(h, rec_state)
                 out.commands += cmds  # buttons work whether or not this hand drives an arm
                 pose = h.pose
             else:

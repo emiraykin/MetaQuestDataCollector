@@ -243,6 +243,8 @@ A take goes like this:
 
 1. Press **A** (record). After a 3 s countdown the recording starts.
 2. Do the task. When success holds for a second, the take stops by itself; you can also press **A** to stop.
+   If the attempt goes wrong and you fix it, press **B** at the moment you start correcting: the rest of the take
+   is labelled as corrected, the part before stays as it was (see [Data format](#data-format)).
 3. The review card shows what will be kept and why. Set success, tags and a quality score, then save (**X**) or
    discard (**B**).
 
@@ -256,7 +258,7 @@ controller models; turn them off with *Button hints* in the wrist menu.
 | **Grip** (either hand) | Toggle: that hand moves its arm (clutch). Release, reposition, grip again to keep going. |
 | **Trigger** | Close the gripper (analog) |
 | **A** (right) | Record / stop, or cancel during the countdown |
-| **B** (right) | Discard the take |
+| **B** (right) | While recording: label the rest of the take as corrected (once per take). In review: discard |
 | **X** (left) | Save the take |
 | **Y** (left) | Wrist menu |
 | **Left stick press** | Recenter the robots in front of you |
@@ -453,8 +455,10 @@ exporters render cameras from it.
 
 File attributes include `schema_version`, `task`, `task_version`, `instruction`, `operator`, `session`,
 `input_mode`, `source`, `success`, `fps`, `seed`, `model_xml`, `task_yaml` (the resolved task bundle),
-`config_yaml`, `action_names` and `stage_names`. The full list, with branching and derived-episode fields, is in the
-docstring of `xrcollect/recorder.py`.
+`config_yaml`, `action_names` and `stage_names`. `corrected_from` is the step at which the operator pressed **B**
+while recording (absent if they didn't): everything before it is the attempt as it went, everything from it on is
+the correction. The full list, with branching and derived-episode fields, is in the docstring of
+`xrcollect/recorder.py`.
 
 `uv run xrc inspect ep.hdf5` prints a summary. `uv run xrc resim ep.hdf5` replays the recorded actions from the
 first state and checks the result matches.
@@ -486,6 +490,10 @@ uv run xrc export my_set --cameras none --annotations      # state only; time an
 <sub>The scene cameras (<code>cam_high</code>, <code>cam_low</code>, both wrists) as an exporter renders them from
 <code>sim/state</code>: flat, matte light, no shadows or operator aids. Optional per-episode visual randomization
 varies lighting, colours and camera mounts.</sub></p>
+
+Every exported frame carries a `corrected` flag (HDF5: `/corrected`, bool; LeRobot: feature `corrected`, 0.0/1.0,
+plotted by the Hub's dataset visualizer): set from the take's `corrected_from` step on, unset before it and in takes
+without a mark.
 
 You can also export from the Data tab. Every export writes `xrcollect_manifest.json`: its feature layout, the
 episodes and spans used, the curate rules and the git commit. Channels that never change are flagged, since a

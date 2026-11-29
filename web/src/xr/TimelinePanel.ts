@@ -138,6 +138,12 @@ export class TimelinePanel {
       }
     }
     const ep = this.episodes.find((e) => e.path === r.path);
+    if (ep?.corrected_from != null) {           // marked as corrected from here (right B while recording)
+      g.fillStyle = "rgba(255,77,109,0.5)";
+      g.fillRect(at(ep.corrected_from), y + bh - 8, at(r.n - 1) - at(ep.corrected_from), 8);
+      g.fillStyle = THEME.rec;
+      g.fillRect(at(ep.corrected_from) - 2, y, 4, bh);
+    }
     for (const n of ep?.annotations ?? []) {    // the operator's own annotations
       g.fillStyle = "rgba(251,191,36,0.55)";
       g.fillRect(at(n.start), y, Math.max(2, at(n.stop) - at(n.start)), 8);

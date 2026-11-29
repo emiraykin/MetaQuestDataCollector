@@ -165,6 +165,11 @@ function EpisodeDetail({ ep, audit, task, allTags, onEdit, onDelete }: {
           ↳ Taken over from <b>{originLabel(ep.branched_from)}</b> at {((ep.branch_step ?? 0) / (a?.fps ?? 50)).toFixed(1)} s
         </div>
       )}
+      {ep.corrected_from != null && (
+        <div className="muted small origin">
+          ✎ Corrected from <b>{(ep.corrected_from / (a?.fps ?? 50)).toFixed(1)} s</b> on (step {ep.corrected_from})
+        </div>
+      )}
       {origin && (
         <div className="muted small origin" title={origin}>
           {ep.retimed_from ? "Retimed" : "Generated"} from <b>{originLabel(origin)}</b> · seed {ep.seed}

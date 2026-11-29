@@ -109,6 +109,7 @@ def _default_cues() -> dict[str, Cue]:
         "glitch": ([0.8, 60, 1, 0], None), "warn": ([0.3, 30, 1, 0], None),
         "collision": (None, "collision"), "table": (None, "table"), "out_of_reach": (None, "out_of_reach"),
         "rec_start": ([1.0, 120, 1, 0], "rec_start"), "saved": ([0.8, 80, 1, 0], "saved"),
+        "marked": ([0.7, 50, 2, 60], "marked"),
     }
     return {k: Cue(haptic=h, sound=s) for k, (h, s) in c.items()}
 

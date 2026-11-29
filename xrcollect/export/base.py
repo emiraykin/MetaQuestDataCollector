@@ -235,6 +235,9 @@ def run_export(episodes_dir: Path, out: Path, exporter: str = "hdf5", rules: Cur
             raise ValueError(f"{seg.path.name}: would be exported at {out_fps} fps, the dataset is {info0['fps']} fps")
         frames = {name: arr[act_steps if name == "action" else steps].astype(np.float32)
                   for name, arr in arrays.items()}
+        # Per frame: did the operator mark the take as corrected at or before this frame (recorder corrected_from)?
+        corrected_from = meta.get("corrected_from")
+        frames["corrected"] = steps >= (int(corrected_from) if corrected_from is not None else seg.stop)
         if renderer is not None:
             if looks is not None:
                 looks.apply(np.random.default_rng([k, int(meta.get("seed", 0)) % (2**31)]))
@@ -250,6 +253,7 @@ def run_export(episodes_dir: Path, out: Path, exporter: str = "hdf5", rules: Cur
             if name in frames:
                 columns.setdefault(name, []).append(frames[name])
         written.append({"file": seg.path.name, "start": seg.start, "stop": seg.stop, "label": seg.label,
+                        "corrected_from": corrected_from,
                         "scene_hash": key, "task_version": meta.get("task_version"), "frames": len(steps)})
         if progress:
             progress(k + 1, len(segments))

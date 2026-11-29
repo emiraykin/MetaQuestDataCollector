@@ -192,6 +192,20 @@ def test_annotation_export_uses_the_label_as_instruction(dataset, tmp_path):
         assert f.attrs["instruction"] == "pick the red block" and f["action"].shape[0] == 200
 
 
+def test_export_flags_the_frames_after_the_corrected_mark(dataset, tmp_path):
+    with h5py.File(dataset / "episode_000001.hdf5", "a") as f:   # as if the operator pressed B at step 200
+        f.attrs["corrected_from"] = 200
+    m = run_export(dataset, tmp_path / "c", "hdf5", layout=FeatureLayout(cameras=[], fps=25))
+    assert [s["corrected_from"] for s in m["segments"]] == [None, 200, None]
+    with h5py.File(tmp_path / "c" / "episode_000000.hdf5") as f:
+        assert f["corrected"].dtype == bool and not f["corrected"][()].any()
+    seg = m["segments"][1]
+    with h5py.File(tmp_path / "c" / "episode_000001.hdf5") as f:
+        steps = np.arange(seg["start"], seg["stop"], 2)      # every 2nd step at half the recording rate
+        np.testing.assert_array_equal(f["corrected"][()], steps >= 200)
+        assert f["corrected"][()].any() and not f["corrected"][()].all()
+
+
 def test_export_at_a_lower_fps_keeps_every_nth_step(dataset, tmp_path):
     update_curation(dataset, "episode_000000.hdf5", annotations=[{"start": 60, "stop": 260, "label": "pick"}])
     full = run_export(dataset, tmp_path / "full", "hdf5", layout=FeatureLayout(cameras=[], segments="annotations"))
