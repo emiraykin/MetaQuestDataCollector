@@ -47,7 +47,7 @@ stages:
           arm: arm,
           object: red_cup,
           yaw_deg: null,
-          min_dist: 0.15,
+          min_dist: 0.25,
         }
       }
     }
