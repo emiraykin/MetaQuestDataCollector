@@ -43,6 +43,7 @@ class FrankaAdapter:
         grip = emb.get("gripper", {})
         self.grip_force = float(grip.get("force", 40.0))
         self.finger_speed = float(grip.get("finger_speed", 0.05))
+        self.pad_friction = float(grip.get("friction", 1.0))  # sliding friction of the finger pads
 
     @property
     def asset_dirs(self) -> list[Path]:
@@ -81,7 +82,7 @@ class FrankaAdapter:
                     panda.delete(g)
                     continue
                 if g.contype:
-                    g.friction = [1.0, 0.01, 0.001]
+                    g.friction = [self.pad_friction, 0.01, 0.001]
                     g.condim, g.priority, g.solref = 4, 2, [0.004, 1]
         hand = panda.body("hand")
         hand.add_site(name="tcp", pos=[0, 0, TCP_OFFSET], size=[0.006, 0.006, 0.006], rgba=[0, 1, 1, 0.0], group=4)

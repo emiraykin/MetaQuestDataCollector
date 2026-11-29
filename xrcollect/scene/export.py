@@ -4,7 +4,9 @@ The JSON describes bodies, visual geoms (primitive or mesh), materials and the c
 where each recorded camera looks). Mesh vertex/face data
 goes in one binary blob (float32 vertices then uint32 faces per mesh). Meshes used several times
 are deduplicated and large meshes are decimated (the Quest renders ~80k triangles instead of
-~270k for the two arms). Normals are rebuilt client-side with crease-angle smoothing.
+~270k for the two arms). Meshes of free bodies (the objects the operator handles and looks at closely) are kept
+up to OBJECT_DECIMATE_ABOVE_FACES: decimating a smooth mesh folds triangles, which the crease-angle normals then
+show as hard edges. Normals are rebuilt client-side with crease-angle smoothing.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ GEOM_TYPES = {int(k): v for k, v in {
 VISIBLE_GROUPS = (0, 1, 2, 5)  # 5: operator-only visuals (grasp-point markers), not in camera renders
 DECIMATE_ABOVE_FACES = 1500
 DECIMATE_REDUCTION = 0.7
+OBJECT_DECIMATE_ABOVE_FACES = 20000
 
 
 def _weld(verts: np.ndarray, faces: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -36,9 +39,10 @@ def _weld(verts: np.ndarray, faces: np.ndarray) -> tuple[np.ndarray, np.ndarray]
     return uniq, f[keep]
 
 
-def _decimate(verts: np.ndarray, faces: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def _decimate(verts: np.ndarray, faces: np.ndarray, above: int = DECIMATE_ABOVE_FACES
+              ) -> tuple[np.ndarray, np.ndarray]:
     verts, faces = _weld(verts, faces)
-    if len(faces) <= DECIMATE_ABOVE_FACES:
+    if len(faces) <= above:
         return verts, faces
     v, f = fast_simplification.simplify(verts.astype(np.float32), faces.astype(np.int32),
                                         target_reduction=DECIMATE_REDUCTION)
@@ -51,15 +55,19 @@ def export_scene(model: mujoco.MjModel) -> tuple[dict, bytes]:
     blobs: list[bytes] = []
     offset = 0
 
-    def mesh_ref(mid: int) -> int:
+    free = {int(model.jnt_bodyid[j]) for j in range(model.njnt) if model.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE}
+
+    def mesh_ref(mid: int, on_free_body: bool) -> int:
         nonlocal offset
         va, vn = model.mesh_vertadr[mid], model.mesh_vertnum[mid]
         fa, fn = model.mesh_faceadr[mid], model.mesh_facenum[mid]
         # The same mesh attached several times (one copy per arm) is sent once: keyed by its content.
-        key = hashlib.sha1(model.mesh_vert[va:va + vn].tobytes() + model.mesh_face[fa:fa + fn].tobytes()).hexdigest()
+        key = hashlib.sha1(model.mesh_vert[va:va + vn].tobytes() + model.mesh_face[fa:fa + fn].tobytes()
+                           + bytes([on_free_body])).hexdigest()
         if key in mesh_index:
             return mesh_index[key]
-        verts, faces = _decimate(model.mesh_vert[va:va + vn], model.mesh_face[fa:fa + fn])
+        verts, faces = _decimate(model.mesh_vert[va:va + vn], model.mesh_face[fa:fa + fn],
+                                 OBJECT_DECIMATE_ABOVE_FACES if on_free_body else DECIMATE_ABOVE_FACES)
         verts, faces = verts.astype("<f4"), faces.astype("<u4")
         vb, fb = verts.tobytes(), faces.tobytes()
         meshes.append({"name": model.mesh(mid).name, "vertOffset": offset, "nvert": len(verts),
@@ -93,7 +101,7 @@ def export_scene(model: mujoco.MjModel) -> tuple[dict, bytes]:
             "quat": wxyz_to_xyzw(model.geom_quat[g]).tolist(),
             "rgba": rgba.tolist(),
             "material": material,
-            "mesh": mesh_ref(int(model.geom_dataid[g])) if gtype == "mesh" else None,
+            "mesh": mesh_ref(int(model.geom_dataid[g]), int(model.geom_bodyid[g]) in free) if gtype == "mesh" else None,
         })
 
     bodies = [{"id": b, "name": model.body(b).name, "parent": int(model.body_parentid[b])}

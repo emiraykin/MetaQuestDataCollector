@@ -1,0 +1,8 @@
+# The green cup of mujoco_scenes (generated_cups/generated_4_cups_CAPSULES.xml, cup2): cups/cup_nontextured.stl scaled
+# [1.2, 1.2, 1.0], here 20 % bigger. Geometry from stack_cup.py (mesh visual, collision along the measured profile).
+builder: stack_cup.py:stack_cup
+builder_args: {scale: [1.44, 1.44, 1.2]}
+label: green cup
+mass: 0.03
+friction: 1.0
+rgba: [0.20, 0.75, 0.30, 1]
