@@ -169,15 +169,28 @@ class MixedVersions(ValueError):
     pass
 
 
-def run_export(episodes_dir: Path, out: Path, exporter: str = "hdf5", rules: CurateConfig | None = None,
-               layout: FeatureLayout | None = None, allow_mixed: bool = False, progress=None) -> dict:
-    """Export a dataset folder. Returns the manifest (also written to <out>/xrcollect_manifest.json)."""
+def run_export(
+    episodes_dir: Path,
+    out: Path,
+    exporter: str = "hdf5",
+    rules: CurateConfig | None = None,
+    layout: FeatureLayout | None = None,
+    allow_mixed: bool = False,
+    progress=None
+) -> dict:
+    """Export a dataset folder. 
+    Returns the manifest (also written to <out>/xrcollect_manifest.json)."""
     episodes_dir, out = Path(episodes_dir), Path(out)
-    rules, layout = rules or CurateConfig(), layout or FeatureLayout()
+    rules = rules or CurateConfig()
+    layout = layout or FeatureLayout()
     if exporter not in EXPORTERS:
-        raise ValueError(f"unknown exporter {exporter!r}; known: {', '.join(EXPORTERS)}")
+        raise ValueError(
+            f"unknown exporter {exporter!r}; known: {', '.join(EXPORTERS)}"
+        )
     if out.exists() and any(out.iterdir()):
-        raise FileExistsError(f"{out} already exists; pick another name or remove it first")
+        raise FileExistsError(
+            f"{out} already exists; pick another name or remove it first"
+        )
     audits = audit_dir(episodes_dir)
     curation = load_curation(episodes_dir)
     segments, rejected = select(episodes_dir, audits, rules, curation)

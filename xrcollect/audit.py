@@ -245,6 +245,8 @@ def verdict(a: EpisodeAudit, rules: CurateConfig, curation: dict) -> str | None:
     c = curation.get(a.file, {})
     if c.get("exclude"):
         return "excluded by hand" + (f": {c['note']}" if c.get("note") else "")
+    if rules.include_tags and not set(c.get("tags") or []) & set(rules.include_tags):
+        return "not tagged " + " / ".join(rules.include_tags)  # any one of the tags is enough
     reached = rules.until_stage is not None and rules.until_stage <= len(a.stage_times) \
         and a.stage_times[rules.until_stage - 1] is not None  # a sub-task dataset: that stage is the success
     if not labelled_success(a, curation) and not rules.include_failures and not reached:
@@ -292,12 +294,18 @@ def kept_spans(a: EpisodeAudit, rules: CurateConfig, curation: dict | None = Non
 
 
 def why_not(a: EpisodeAudit, rules: CurateConfig, curation: dict) -> str | None:
-    """verdict + the case that trimming leaves nothing: the one answer shown everywhere."""
-    return verdict(a, rules, curation) or (None if kept_spans(a, rules, curation) else "nothing left after trimming")
+    """verdict + the case that trimming leaves nothing: 
+    the one answer shown everywhere."""
+    return verdict(a, rules, curation) or \
+        (None if kept_spans(a, rules, curation) else "nothing left after trimming")
 
 
-def select(episodes_dir: Path, audits: dict[str, EpisodeAudit], rules: CurateConfig,
-           curation: dict | None = None) -> tuple[list[Segment], dict[str, str]]:
+def select(
+    episodes_dir: Path,
+    audits: dict[str, EpisodeAudit],
+    rules: CurateConfig,
+    curation: dict | None = None
+) -> tuple[list[Segment], dict[str, str]]:
     """Segments to export, and the reason each rejected episode was left out."""
     curation = load_curation(episodes_dir) if curation is None else curation
     segments, rejected = [], {}

@@ -67,7 +67,8 @@ class ServerConfig(BaseModel):
 
 
 class CurateConfig(BaseModel):
-    """Which recorded steps go into a dataset (audit.select). Contact kinds: env.CONTACT_KINDS."""
+    """Which recorded steps go into a dataset (audit.select). 
+    Contact kinds: env.CONTACT_KINDS."""
     include_failures: bool = False
     max_contact_frac: dict[str, float] = Field(
         default_factory=lambda: {"link_table": 0.01, "arm_arm": 0.0, "tip_table": 0.3})
@@ -79,6 +80,7 @@ class CurateConfig(BaseModel):
     until_stage: int | None = None     # sub-task dataset: end each take this long after stage k (1-based) was reached
     until_stage_tail_s: float = 1.0
     cut_labels: list[str] = Field(default_factory=lambda: ["bad"])  # time annotations with these labels are cut out
+    include_tags: list[str] = Field(default_factory=lambda: [])
 
 
 class SafetyConfig(BaseModel):

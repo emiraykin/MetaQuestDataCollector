@@ -222,6 +222,7 @@ def create_app(runtime: Runtime) -> FastAPI:
                          "num_steps": a.num_steps, "safety_events": a.safety_events, "phases": a.phases,
                          "success": labelled_success(a, curation), "verdict": why,
                          "spans": [] if why else kept_spans(a, rules, curation),
+                         "tags": curation.get(name, {}).get("tags") or [],
                          "task_version": (a.info or {}).get("task_version")}
         return out
 

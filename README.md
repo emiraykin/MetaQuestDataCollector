@@ -479,6 +479,8 @@ card, the Episodes tab and every exporter use the same rules:
 - Takes with too much table or arm contact are rejected, or just the contact moments are cut out.
 - For shared-control takes, only the operator's steps are kept.
 - A take can be cut at a given stage.
+- With `include_tags`, only episodes carrying at least one of those tags are used (`xrc export --tags a,b`, or
+  the tag chips in the Data tab's Export card).
 
 ```bash
 uv run xrc export my_set                                   # raw HDF5 with images -> data/exports/my_set

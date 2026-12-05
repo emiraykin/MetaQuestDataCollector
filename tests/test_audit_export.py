@@ -57,6 +57,11 @@ def test_selection_rules():
     assert verdict(take(success=False), rules, {"episode_000000.hdf5": {"success": True}}) is None  # label wins
     assert "excluded by hand: wobbly" == verdict(take(), rules, {"episode_000000.hdf5": {"exclude": True,
                                                                                          "note": "wobbly"}})
+    # include_tags: any one of the tags is enough; untagged or unlabelled episodes are left out.
+    tagged = CurateConfig(include_tags=["pinch", "power"])
+    assert verdict(take(), tagged, {}) == "not tagged pinch / power"
+    assert verdict(take(), tagged, {"episode_000000.hdf5": {"note": "x"}}) == "not tagged pinch / power"
+    assert verdict(take(), tagged, {"episode_000000.hdf5": {"tags": ["power", "slow"]}}) is None
     dragging = take(contacts={"tip_table": (50, 300)})
     assert "hand dragging" in verdict(dragging, rules, {})
     # A cut contact kind costs its moment (+- margin), not the take.
