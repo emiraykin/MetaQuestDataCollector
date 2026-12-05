@@ -167,6 +167,46 @@ Success over 50 episodes; "every" is the time between two predictions (`n_action
   choose by rollout.
 - **Failures:** usually a grasp that closes beside the cup, or a cup knocked over.
 
+### Example: a second dataset (90 training episodes, harder task)
+
+Same settings on a new set of 100 takes at 25 fps (90 train, 10 held out), with the newer `stack_cups` (other cups,
+and the arm must retreat 25 cm before success counts), trained to 200k, `n_action_steps=50`, 50 episodes each:
+
+| checkpoint | 20k | 40k | 60k | 80k | 100k | 120k | 140k | 160k | 180k | 200k |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| success | 48% | 52% | 66% | 60% | 66% | 72% | 62% | 68% | 60% | 64% |
+
+The 120k checkpoint reached **65% over 100 episodes**, and 57% when the same 100 were run again (GPU inference
+isn't bit-exact: 20 of the 100 start layouts flipped between the runs), so about 61%. `n_action_steps=100` stayed well below (28%, 40%, 44% at
+20k–60k). The rate rises until about 60k, then stays within noise while `eval_loss` sits at about 0.46. With fewer
+takes and a harder task it still beat the first set (47%), so the takes themselves (here ~13 s each, all
+successful) matter more than their number.
+
+**Re-planning every step (same 120k checkpoint, 100 episodes):**
+
+| Execution | success |
+| --- | --- |
+| `n_action_steps=50` (re-plan every 2 s) | 57% and 65% (two runs) |
+| `n_action_steps=25` (every 1 s) | 56% |
+| `n_action_steps=10` (every 0.4 s) | 21% |
+| `n_action_steps=1` (newest chunk's first action, every step) | 0/19, stopped early |
+| `temporal_ensemble_coeff=0.01` (every step, average of all overlapping chunks) | 44% |
+
+- With `n_action_steps=1` the arm hovers above the cup and never closes the gripper. The first action of a fresh
+  chunk copies the gripper's current state (in the demonstrations it switches on ~2 of ~330 frames), so a switch is
+  always planned a few steps ahead and never executed. Ensembling the joints but taking the gripper from the newest
+  chunk (`ensemble_gripper=false`) shows the same from the other side: the gripper closes and then never opens
+  (0/31). Re-planning every 1-2 s keeps the switch inside the executed part of the chunk; at 0.4 s grasp failures
+  already go from 13 to 45.
+- Temporal ensembling moves 35% more smoothly but **stretches the gripper switch**: the gripper command is a step
+  from open to closed, and averaging it with older chunks that still say "open" makes the close take ~0.7 s
+  instead of ~0.08 s. The hand drifts while it closes, and grasp-phase failures went from 13 to 24. Placement
+  failures (the main problem) stayed the same (30 vs 32).
+- `ensemble_gripper=false` keeps the joints ensembled but takes the gripper from the newest chunk. The switch is
+  sharp again, but it inherits the copying problem below and scored 0/31.
+- Averaging with a coefficient of 0.01 weights ~100 chunks almost equally, so the joints also react slowly to what
+  the newest observation shows.
+
 **When a task's success check changes, re-run the rollouts.** An earlier `stack_cups` check counted a cup turned
 clockwise about its own axis as tipped over, which made every rate above look 5–15 points lower. Old rollout files
 replay with the check they were recorded with (each episode carries its own task), so re-scoring them needs the
@@ -184,6 +224,8 @@ the same seed can end differently from run to run.
 | `dataset` | the export it was trained on; default: read from the checkpoint's `train_config.json` |
 | `device` | `cuda` when available, else `cpu` |
 | `n_action_steps` | ACT executes this many actions of each predicted chunk before predicting again (default: the trained value, 100). Lower re-plans more often and reacts sooner to a missed grasp. |
+| `temporal_ensemble_coeff` | ACT only: predict every step and execute the weighted average of all chunks that cover it (0.01 in the ACT paper). Sets `n_action_steps=1`. Slower: one full inference per frame. |
+| `ensemble_gripper` | `false` leaves the gripper out of the average and takes it from the newest chunk, so an open/close switch stays a single step (default `true`). |
 
 The runner works with any LeRobot policy type that `select_action` drives (ACT, Diffusion, ...). It needs
 joint-space actions (`--action joint`, the export default). If the task was edited after the export, it warns
