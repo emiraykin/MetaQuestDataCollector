@@ -220,7 +220,7 @@ export function App() {
           ) : tab === "data" ? (
             <>
               <DatasetPicker datasets={datasets} dataset={ds} onDataset={pickDataset} />
-              <ExportCard key={ds} dataset={ds} cameras={cameras} />
+              <ExportCard key={ds} dataset={ds} cameras={cameras} taskTags={task?.tags ?? []} />
             </>
           ) : (
             <SceneEditor status={status} task={task} cmd={cmd} selected={selObject} onSelect={setSelObject} />

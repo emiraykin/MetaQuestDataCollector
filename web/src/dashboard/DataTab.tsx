@@ -18,14 +18,15 @@ interface Health {
   task_versions: Record<string, { task: string | null; count: number }>;
 }
 type Rules = { include_failures: boolean; max_contact_frac: Record<string, number>; cut_contacts: string[]; contact_margin_s: number;
-  trim_idle: boolean; shared_frames: "operator" | "all"; until_stage: number | null; until_stage_tail_s: number; cut_labels: string[] };
+  trim_idle: boolean; shared_frames: "operator" | "all"; until_stage: number | null; until_stage_tail_s: number; cut_labels: string[];
+  include_tags: string[] };  // empty = every episode, else episodes with any of these tags
 type Layout = { cameras: string[] | null; image_size: [number, number]; state: string[]; env_state: boolean; action: "joint" | "ee";
   action_label: "recorded" | "executed"; randomize_visuals: boolean; segments: "takes" | "annotations";
   fps: number | null };  // null = the recording's rate (no form field yet: set it with `xrc export --fps`)
 interface Job { state: "running" | "done" | "failed"; done: number; total: number; error: string | null;
   manifest: { episodes: number; steps: number; fps: number; constant_channels: Record<string, string[]>; task_versions: unknown } | null }
 interface Exporters { exporters: string[]; layout: Layout; rules: Rules; jobs: Record<string, Job> }
-interface Preview { episodes: Record<string, { verdict: string | null; spans: [number, number][]; fps: number }>; segments: number; steps: number; task_versions: string[] }
+interface Preview { episodes: Record<string, { verdict: string | null; spans: [number, number][]; fps: number; tags: string[] }>; segments: number; steps: number; task_versions: string[] }
 
 const STATE_CHANNELS = ["joint_pos", "gripper_width", "joint_vel", "ee_pose", "ee_wrench"];
 const kindLabel = (k: string) => k.replace(/_/g, " ");
@@ -323,7 +324,7 @@ function EpisodeTable({ rows }: { rows: HealthRow[] }) {
 }
 
 // ---- export ------------------------------------------------------------------------------------------------------
-export function ExportCard({ dataset, cameras }: { dataset: string; cameras: string[] }) {
+export function ExportCard({ dataset, cameras, taskTags }: { dataset: string; cameras: string[]; taskTags: string[] }) {
   const [info, setInfo] = useState<Exporters | null>(null);
   const [exporter, setExporter] = useState("hdf5");
   const [name, setName] = useState("");
@@ -367,6 +368,12 @@ export function ExportCard({ dataset, cameras }: { dataset: string; cameras: str
     if (e.verdict) m[e.verdict.replace(/:.*/, "")] = (m[e.verdict.replace(/:.*/, "")] ?? 0) + 1;
     return m;
   }, {});
+  // Tags to filter by: the task's tag set and every tag used in this dataset (preview rows cover every episode,
+  // whatever its verdict), with the number of episodes carrying each.
+  const tagCount: Record<string, number> = Object.fromEntries(taskTags.map((t) => [t, 0]));
+  for (const e of Object.values(preview?.episodes ?? {})) for (const t of e.tags ?? []) tagCount[t] = (tagCount[t] ?? 0) + 1;
+  for (const t of rules.include_tags) tagCount[t] ??= 0;
+  const allTags = Object.keys(tagCount).sort();
   const camList = layout.cameras ?? cameras;
   const toggle = <T,>(xs: T[], x: T) => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x]);
   const start = async () => {
@@ -393,6 +400,14 @@ export function ExportCard({ dataset, cameras }: { dataset: string; cameras: str
         <label><input type="checkbox" checked={rules.trim_idle} onChange={(e) => setRules({ ...rules, trim_idle: e.target.checked })} /> trim idle start and end</label>
         <label><input type="checkbox" checked={rules.shared_frames === "operator"} onChange={(e) => setRules({ ...rules, shared_frames: e.target.checked ? "operator" : "all" })} /> shared control: only the operator's steps</label>
       </div>
+      {allTags.length > 0 && <>
+        <div className="muted small tags-head" title="No tag selected: every episode. Otherwise only episodes with any of the selected tags">
+          only episodes tagged {rules.include_tags.length ? "(any of)" : "— all episodes"}</div>
+        <div className="tag-filter">{allTags.map((t) => (
+          <button key={t} className={`tag ${rules.include_tags.includes(t) ? "on" : "ghost"}`}
+            onClick={() => setRules({ ...rules, include_tags: toggle(rules.include_tags, t) })}>{t} ({tagCount[t]})</button>
+        ))}</div>
+      </>}
       <div className="sform">
         <label title="A sub-task dataset: each take ends shortly after this stage (1 = the first) was reached"><span className="muted small">until stage</span>
           <input type="number" min={1} value={rules.until_stage ?? ""} placeholder="whole task"

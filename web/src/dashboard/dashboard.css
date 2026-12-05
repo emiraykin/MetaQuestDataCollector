@@ -400,6 +400,7 @@ table.data .num { text-align: right; font-variant-numeric: tabular-nums; }
 .export h3 { margin: 16px 0 6px; font-size: 13px; }
 .checks { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; }
 .checks label { display: flex; align-items: center; gap: 6px; }
+.export .tags-head { margin: 12px 0 6px; }
 table.rules input[type=number] { width: 72px; text-align: right; }
 .preview { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(57,135,229,0.08); border: 1px solid rgba(57,135,229,0.3); font-variant-numeric: tabular-nums; transition: opacity .2s; }
 .preview.stale { opacity: 0.5; }

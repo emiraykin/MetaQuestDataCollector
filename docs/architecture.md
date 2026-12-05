@@ -105,7 +105,7 @@ catches the clients that break.
 | `GET /api/datasets` | episode folders next to `record.out_dir` (with optional `dataset.json`) |
 | `GET /api/episodes`, `PATCH /api/episodes/{file}` | episode rows with labels; label changes go through `audit.update_curation` |
 | `GET /api/audit`, `/api/health` | per-episode verdicts and stats; dataset health for the Data tab |
-| `GET /api/exporters`, `POST /api/export/preview`, `POST /api/export` | exporters, layout, curate rules, jobs; preview of the selection; start a background export to `<out_dir>/../exports/<name>` |
+| `GET /api/exporters`, `POST /api/export/preview`, `POST /api/export` | exporters, layout, curate rules, jobs; preview of the selection (per episode verdict, spans and tags, which feed the Export card's `include_tags` chips); start a background export to `<out_dir>/../exports/<name>` |
 | `GET /api/preview/{cam}.jpg` | live camera preview |
 | `GET /api/hint` | connection help for the headset landing page |
 | `/xr/`, `/dashboard/` | the built web app (`web/dist`) |

@@ -52,6 +52,7 @@ curate:                      # which recorded steps go into a dataset (review ca
   until_stage: null          # e.g. 1: each take only until the first stage was reached (+ until_stage_tail_s)
   until_stage_tail_s: 1.0
   cut_labels: [bad]          # time annotations with these labels are cut out
+  include_tags: []           # only include given tags. Emtpy means all tags
 
 safety:
   enabled: true              # margins are per embodiment (embodiments/*.yaml)

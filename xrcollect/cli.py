@@ -288,42 +288,69 @@ def audit(
 
 @app.command()
 def export(
-    name: str = typer.Argument(..., help="Dataset name: written to <data>/exports/<name>"),
-    raw: Optional[Path] = typer.Option(None, help="Episode folder (default: record.out_dir)"),
+    name: str = typer.Argument(..., 
+        help="Dataset name: written to <data>/exports/<name>"),
+    raw: Optional[Path] = typer.Option(None, 
+        help="Episode folder (default: record.out_dir)"),
     exporter: str = typer.Option("hdf5", help="hdf5 | lerobot"),
-    config: Optional[Path] = typer.Option(None, help="YAML config (default: config.yaml)"),
-    cameras: Optional[str] = typer.Option(None, help="Comma-separated camera names; 'none' = no images"),
+    config: Optional[Path] = typer.Option(None, 
+        help="YAML config (default: config.yaml)"),
+    cameras: Optional[str] = typer.Option(None, 
+        help="Comma-separated camera names; 'none' = no images"),
     size: str = typer.Option("224x224", help="Image height x width"),
-    state: str = typer.Option("joint_pos,gripper_width", help="Proprioception channels: joint_pos, gripper_width, "
-                                                              "joint_vel, ee_pose, ee_wrench"),
-    env_state: bool = typer.Option(False, help="Also export object poses (privileged: simulation only)"),
+    state: str = typer.Option("joint_pos,gripper_width",
+        help="Proprioception channels: joint_pos, gripper_width, "
+            "joint_vel, ee_pose, ee_wrench"),
+    env_state: bool = typer.Option(False, 
+        help="Also export object poses (privileged: simulation only)"),
     action: str = typer.Option("joint", help="joint | ee"),
     action_label: str = typer.Option("executed", help="recorded | executed"),
-    randomize_visuals: bool = typer.Option(False, help="Vary lights, colours and camera mounts per episode"),
-    annotations: bool = typer.Option(False, help="One exported episode per labelled time range"),
-    allow_mixed: bool = typer.Option(False, help="Allow episodes from different task versions in one dataset"),
-    fps: Optional[int] = typer.Option(None, help="Dataset frame rate (default: the recording's). Must divide it: "
-                                                 "50 Hz takes export at 50, 25, 10, ..."),
-):
+    randomize_visuals: bool = typer.Option(False, 
+        help="Vary lights, colours and camera mounts per episode"),
+    annotations: bool = typer.Option(False, 
+        help="One exported episode per labelled time range"),
+    allow_mixed: bool = typer.Option(False, 
+        help="Allow episodes from different task versions in one dataset"),
+    fps: Optional[int] = typer.Option(None, 
+        help="Dataset frame rate (default: the recording's). Must divide it: "
+            "50 Hz takes export at 50, 25, 10, ..."),
+    tags: Optional[str] = typer.Option(None,
+        help="Comma-separated tags: only episodes with any of them (default: curate.include_tags)"),
+) -> None:
     """Export a dataset folder through an exporter plugin (camera images are rendered now, from the states)."""
     _headless_gl()
     from xrcollect.export.base import FeatureLayout, run_export
 
     cfg = load_config(config)
+    if tags is not None:
+        cfg.curate.include_tags = [t.strip() for t in tags.split(",") if t.strip()]
     folder = rooted(raw) if raw else cfg.out_dir
     h, w = (int(v) for v in size.lower().split("x"))
     layout = FeatureLayout(
-        cameras=None if cameras is None else ([] if cameras == "none" else cameras.split(",")),
-        image_size=[h, w], state=[s for s in state.split(",") if s], env_state=env_state, action=action,
-        action_label=action_label, randomize_visuals=randomize_visuals,
-        segments="annotations" if annotations else "takes", fps=fps)
+        cameras=None if cameras is None else 
+        ([] if cameras == "none" else cameras.split(",")),
+        image_size=[h, w], state=[s for s in state.split(",") if s],
+        env_state=env_state,
+        action=action,
+        action_label=action_label,
+        randomize_visuals=randomize_visuals,
+        segments="annotations" if annotations else "takes", fps=fps
+    )
     out = cfg.out_dir.parent / "exports" / name
 
     def progress(done: int, total: int) -> None:
         typer.echo(f"\r  episode {done}/{total}", nl=done == total)
 
     try:
-        m = run_export(folder, out, exporter, cfg.curate, layout, allow_mixed=allow_mixed, progress=progress)
+        m = run_export(
+            folder,
+            out,
+            exporter,
+            cfg.curate,
+            layout,
+            allow_mixed=allow_mixed,
+            progress=progress
+        )
     except (ValueError, FileExistsError, RuntimeError) as e:
         typer.secho(str(e), fg="red")
         raise typer.Exit(1) from e
