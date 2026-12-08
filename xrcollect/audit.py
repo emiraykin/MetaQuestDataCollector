@@ -55,6 +55,7 @@ class EpisodeAudit:
     safety_events: int = 0                   # times the safety filter stepped in
     phases: list[dict] = field(default_factory=list)   # automatic {start, stop, label}
     start_poses: dict[str, list[float]] = field(default_factory=dict)  # object -> [x, y, yaw] at step 0
+    corrected_from: int | None = None
     info: dict = field(default_factory=dict)  # task, task_version, operator, session, created_at, source
 
     @property
@@ -120,6 +121,7 @@ def audit_arrays(file: str, fps: int, success: bool, data: dict, meta: dict | No
             w, x, y, z = p[3:7]
             start_poses[name] = [float(p[0]), float(p[1]), float(np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)))]
     held = data.get("task/held")
+    corrected_from = meta.get("corrected_from")
     return EpisodeAudit(
         file=file, num_steps=n, fps=fps, success=success,
         contact_frac={k: float(contacts[:, i].mean()) if n else 0.0 for i, k in enumerate(CONTACT_KINDS)},
@@ -132,6 +134,7 @@ def audit_arrays(file: str, fps: int, success: bool, data: dict, meta: dict | No
         safety_events=len(true_runs(corr > SAFETY_EVENT_RAD)),
         phases=[] if held is None else auto_phases(held, progress, list(meta.get("arms") or []), objects, stages),
         start_poses=start_poses,
+        corrected_from=corrected_from,
         info={k: meta.get(k) for k in ("task", "task_version", "operator", "session", "created_at", "source")},
     )
 
@@ -235,16 +238,21 @@ def forget_curation(episodes_dir: Path, file: str) -> None:
 
 
 def labelled_success(a: EpisodeAudit, curation: dict) -> bool:
-    """The take's success label: the manual override if there is one, else the one saved with the take."""
+    """The take's success label: the manual override if there is one, else the 
+    one saved with the take."""
     return bool(curation.get(a.file, {}).get("success", a.success))
 
 
 # -- selection ----------------------------------------------------------------------------------------
 def verdict(a: EpisodeAudit, rules: CurateConfig, curation: dict) -> str | None:
-    """Why an episode is left out of datasets, or None if it is used."""
+    """Why an episode is left out of datasets, or None if it is used.
+    Args:
+    curation: values found in curation.json for the dataset"""
     c = curation.get(a.file, {})
     if c.get("exclude"):
         return "excluded by hand" + (f": {c['note']}" if c.get("note") else "")
+    if not rules.include_corrections and a.corrected_from != None:
+        return "excluded due to correction"
     if rules.include_tags and not set(c.get("tags") or []) & set(rules.include_tags):
         return "not tagged " + " / ".join(rules.include_tags)  # any one of the tags is enough
     reached = rules.until_stage is not None and rules.until_stage <= len(a.stage_times) \

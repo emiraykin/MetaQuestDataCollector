@@ -44,6 +44,7 @@ server:
 
 curate:                      # which recorded steps go into a dataset (review card, episode list, export)
   include_failures: false
+  include_corections: false
   max_contact_frac: {link_table: 0.01, arm_arm: 0.0, tip_table: 0.3}
   cut_contacts: [link_table, arm_arm]   # cut these moments out of the take instead of rejecting it
   contact_margin_s: 0.2

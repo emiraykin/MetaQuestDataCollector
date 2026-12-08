@@ -70,6 +70,7 @@ class CurateConfig(BaseModel):
     """Which recorded steps go into a dataset (audit.select). 
     Contact kinds: env.CONTACT_KINDS."""
     include_failures: bool = False
+    include_corrections: bool = False
     max_contact_frac: dict[str, float] = Field(
         default_factory=lambda: {"link_table": 0.01, "arm_arm": 0.0, "tip_table": 0.3})
     # Contacts of these kinds are cut out of the take (plus a margin) instead of rejecting it.
