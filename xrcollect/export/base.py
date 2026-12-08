@@ -197,11 +197,17 @@ def run_export(
     if layout.segments == "annotations":
         segments = annotation_segments(episodes_dir, audits, rules, curation)
     if not segments:
-        raise ValueError("no episodes selected: " + (json.dumps(rejected) if rejected else "the folder is empty"))
-    versions = sorted({(audits[s.path.name].info or {}).get("task_version") or "?" for s in segments})
+        raise ValueError(
+            "no episodes selected: " +\
+            (json.dumps(rejected) if rejected else "the folder is empty"))
+    versions = sorted({(audits[s.path.name].info or {}).get("task_version")
+                       or "?" for s in segments})
     if len(versions) > 1 and not allow_mixed:
-        raise MixedVersions(f"the selected episodes come from {len(versions)} task versions ({', '.join(versions)}): "
-                            "export them separately, or allow mixing explicitly")
+        raise MixedVersions(
+            f"the selected episodes come from {len(versions)} task versions " +\
+            f"({', '.join(versions)}): " +\
+            f"export them separately, or allow mixing explicitly"
+        )
 
     sink = load_object(EXPORTERS[exporter])()
     scenes: dict[str, tuple] = {}   # scene hash -> (env, renderer, randomizer)
@@ -215,34 +221,54 @@ def run_export(
         key = meta["scene_hash"]
         if key not in scenes:
             env = env_from_episode(meta)
-            cams = env.camera_names if layout.cameras is None else list(layout.cameras)
+            cams = list(layout.cameras) if layout.cameras is not None else []
             missing = [c for c in cams if c not in env.camera_names]
             if missing:
-                raise ValueError(f"{seg.path.name}: the scene has no camera {missing} (it has {env.camera_names})")
-            renderer = CameraRenderer(env.model, *layout.image_size, cams) if cams else None
-            looks = AppearanceRandomizer(env.model, env.objects) if layout.randomize_visuals else None
+                raise ValueError(
+                    f"{seg.path.name}: the scene has no camera {missing} " +\
+                    f"(it has {env.camera_names})"
+                )
+            renderer = CameraRenderer(env.model, *layout.image_size, cams) \
+                    if cams else None
+            looks = AppearanceRandomizer(env.model, env.objects) \
+                    if layout.randomize_visuals else None
             scenes[key] = (env, renderer, looks)
         env, renderer, looks = scenes[key]
         if data["sim/state"].shape[1] != env.state_size:
-            raise RuntimeError(f"{seg.path.name}: recorded state size {data['sim/state'].shape[1]} != scene "
-                               f"{env.state_size}")
+            raise RuntimeError(
+                f"{seg.path.name}: recorded state size " +\
+                f"{data['sim/state'].shape[1]} != scene {env.state_size}"
+            )
         if arrays is None:
             arrays = episode_arrays(env, meta, data, layout)
             loaded = (seg.path, meta, data, arrays)
         rec_fps = int(meta["fps"])
         out_fps = layout.fps or rec_fps
         if out_fps > rec_fps or rec_fps % out_fps:
-            raise ValueError(f"{seg.path.name}: recorded at {rec_fps} fps; an export can only keep every n-th step, "
-                             f"so its fps must divide {rec_fps} (asked for {out_fps})")
+            raise ValueError(
+                f"{seg.path.name}: recorded at {rec_fps} fps;" +\
+                f"an export can only keep every n-th step, " +\
+                f"so its fps must divide {rec_fps} (asked for {out_fps})"
+            )
         stride = rec_fps // out_fps
-        steps = np.arange(seg.start, seg.stop, stride)                    # frames: images, state
-        act_steps = np.minimum(steps + stride - 1, seg.stop - 1)          # latest action within each frame
+        # frames: images, state
+        steps = np.arange(seg.start, seg.stop, stride) 
+        # latest action within each frame
+        act_steps = np.minimum(steps + stride - 1, seg.stop - 1)          
         if info0 is None:
-            names = {"state": state_names(layout, meta), "action": action_names(layout, meta),
-                     "env_state": env_state_names(meta)}
-            info0 = {"fps": out_fps, "layout": layout.model_dump(), "names": names,
-                     "cameras": list(renderer.cameras) if renderer else [], "image_size": list(layout.image_size),
-                     "robot_type": meta.get("task_yaml") and env.bundle.embodiment.get("name"), "task": meta["task"]}
+            names = {
+                "state": state_names(layout, meta),
+                "action": action_names(layout, meta),
+                "env_state": env_state_names(meta)
+            }
+            info0 = {
+                "fps": out_fps,
+                "layout": layout.model_dump(),
+                "names": names,
+                "cameras": list(renderer.cameras) if renderer else [],
+                "image_size": list(layout.image_size),
+                "robot_type": meta.get("task_yaml") and env.bundle.embodiment.get("name"),
+                "task": meta["task"]}
             sink.begin(out, info0)
         elif out_fps != info0["fps"]:
             raise ValueError(f"{seg.path.name}: would be exported at {out_fps} fps, the dataset is {info0['fps']} fps")

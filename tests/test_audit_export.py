@@ -200,7 +200,11 @@ def test_annotation_export_uses_the_label_as_instruction(dataset, tmp_path):
 def test_export_flags_the_frames_after_the_corrected_mark(dataset, tmp_path):
     with h5py.File(dataset / "episode_000001.hdf5", "a") as f:   # as if the operator pressed B at step 200
         f.attrs["corrected_from"] = 200
-    m = run_export(dataset, tmp_path / "c", "hdf5", layout=FeatureLayout(cameras=[], fps=25))
+    # By default (include_corrections: false) a corrected take is left out of datasets.
+    m = run_export(dataset, tmp_path / "d", "hdf5", layout=FeatureLayout(cameras=[], fps=25))
+    assert [s["corrected_from"] for s in m["segments"]] == [None, None]
+    m = run_export(dataset, tmp_path / "c", "hdf5", CurateConfig(include_corrections=True),
+                   layout=FeatureLayout(cameras=[], fps=25))
     assert [s["corrected_from"] for s in m["segments"]] == [None, 200, None]
     with h5py.File(tmp_path / "c" / "episode_000000.hdf5") as f:
         assert f["corrected"].dtype == bool and not f["corrected"][()].any()

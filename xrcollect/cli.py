@@ -316,6 +316,8 @@ def export(
             "50 Hz takes export at 50, 25, 10, ..."),
     tags: Optional[str] = typer.Option(None,
         help="Comma-separated tags: only episodes with any of them (default: curate.include_tags)"),
+    include_corrections: bool = typer.Option(None,
+        help="Include episodes with corrections in export"),
 ) -> None:
     """Export a dataset folder through an exporter plugin (camera images are rendered now, from the states)."""
     _headless_gl()
@@ -324,6 +326,8 @@ def export(
     cfg = load_config(config)
     if tags is not None:
         cfg.curate.include_tags = [t.strip() for t in tags.split(",") if t.strip()]
+    if include_corrections:
+        cfg.curate.include_corrections = True
     folder = rooted(raw) if raw else cfg.out_dir
     h, w = (int(v) for v in size.lower().split("x"))
     layout = FeatureLayout(

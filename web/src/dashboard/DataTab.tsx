@@ -17,7 +17,7 @@ interface Health {
   operators: Record<string, { takes: number; success: number; success_rate: number; mean_duration_s: number; takes_per_hour: number | null }>;
   task_versions: Record<string, { task: string | null; count: number }>;
 }
-type Rules = { include_failures: boolean; max_contact_frac: Record<string, number>; cut_contacts: string[]; contact_margin_s: number;
+type Rules = { include_failures: boolean; include_corrections: boolean;max_contact_frac: Record<string, number>; cut_contacts: string[]; contact_margin_s: number;
   trim_idle: boolean; shared_frames: "operator" | "all"; until_stage: number | null; until_stage_tail_s: number; cut_labels: string[];
   include_tags: string[] };  // empty = every episode, else episodes with any of these tags
 type Layout = { cameras: string[] | null; image_size: [number, number]; state: string[]; env_state: boolean; action: "joint" | "ee";
@@ -397,6 +397,7 @@ export function ExportCard({ dataset, cameras, taskTags }: { dataset: string; ca
       <h3>Which steps</h3>
       <div className="checks">
         <label><input type="checkbox" checked={rules.include_failures} onChange={(e) => setRules({ ...rules, include_failures: e.target.checked })} /> include failed takes</label>
+        <label title="Takes where the operator pressed Right B (mark corrected) while recording"><input type="checkbox" checked={rules.include_corrections} onChange={(e) => setRules({ ...rules, include_corrections: e.target.checked })} /> include corrected takes</label>
         <label><input type="checkbox" checked={rules.trim_idle} onChange={(e) => setRules({ ...rules, trim_idle: e.target.checked })} /> trim idle start and end</label>
         <label><input type="checkbox" checked={rules.shared_frames === "operator"} onChange={(e) => setRules({ ...rules, shared_frames: e.target.checked ? "operator" : "all" })} /> shared control: only the operator's steps</label>
       </div>

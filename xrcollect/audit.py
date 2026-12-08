@@ -27,7 +27,7 @@ from xrcollect.config import CurateConfig
 from xrcollect.env import CONTACT_KINDS
 from xrcollect.recorder import SOURCE_OPERATOR, SOURCE_POLICY, episode_files, read_episode
 
-AUDIT_VERSION = 1          # bump whenever a definition below changes: caches are redone
+AUDIT_VERSION = 2         # bump whenever a definition below changes: caches are redone
 CACHE_NAME = "audit.json"
 CURATION_NAME = "curation.json"
 IDLE_SPEED = 0.02          # rad/s: every joint slower than this, and nobody engaged = still
