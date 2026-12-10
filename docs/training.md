@@ -11,7 +11,7 @@ data/episodes/*.hdf5 --xrc export--> data/exports/<set> --lerobot-train--> outpu
                                           (success rate, headless)                       (VR, shared control)
 ```
 
-## 1. Install
+## Install
 
 ```bash
 uv sync --extra lerobot --extra train    # LeRobot + torch; name every extra you want on each uv sync
@@ -21,7 +21,7 @@ uv sync --extra lerobot --extra train    # LeRobot + torch; name every extra you
 `lerobot` is enough to export and to run a checkpoint (`xrc rollout`, `xrc serve --policy`). `train` adds what
 `lerobot-train` needs.
 
-## 2. Export
+## Export
 
 ```bash
 uv run xrc export cups_v2_25fps --exporter lerobot --cameras left,right,cam_wrist --fps 25
@@ -34,7 +34,7 @@ uv run xrc export cups_v2_25fps --exporter lerobot --cameras left,right,cam_wris
 - **Manifest:** `xrcollect_manifest.json` in the export holds the feature layout (state channels, cameras, image
   size, fps). The runner in step 5 reads it back, so the policy sees the same inputs at run time.
 
-## 3. Train
+## Train
 
 ```bash
 uv run lerobot-train \
@@ -82,7 +82,7 @@ makes by driving itself into states it hasn't seen. Use it to spot overfitting: 
 `eval_loss` usually flattens after 10–20k steps while closed-loop success can keep changing, so test each
 checkpoint in sim (next step).
 
-## 4. Evaluate in sim: `xrc rollout`
+## Evaluate in sim: `xrc rollout`
 
 ```bash
 uv run xrc rollout xrcollect.policies.lerobot:LeRobotRunner \
@@ -228,11 +228,41 @@ the same seed can end differently from run to run.
 | `temporal_ensemble_coeff` | ACT only: predict every step and execute the weighted average of all chunks that cover it (0.01 in the ACT paper). Sets `n_action_steps=1`. Slower: one full inference per frame. |
 | `ensemble_gripper` | `false` leaves the gripper out of the average and takes it from the newest chunk, so an open/close switch stays a single step (default `true`). |
 
-The runner works with any LeRobot policy type that `select_action` drives (ACT, Diffusion, ...). It needs
-joint-space actions (`--action joint`, the export default). If the task was edited after the export, it warns
-that the task version differs from the one it was trained on.
+The runner works with any LeRobot policy type that `select_action` drives (ACT, Diffusion, ...), and with both
+action layouts of an export: joint targets (`--action joint`, the default) or TCP poses (`--action ee`: per arm
+`[x y z, 6D rotation]` in the world frame, then the grippers). Predicted TCP poses go through the same IK the
+operator drives with (`policy.policy_targets`), then the safety filter. If the task was edited after the export, it
+warns that the task version differs from the one it was trained on.
 
-## 5. Drive with it in VR
+## Results
+| Control | Infer | Execute | Dataset | Checkpoint | Success |
+| --- | --- | --- | --- | --- | --- |
+| 10 Hz | 2s | 2s  | narrow | 80k  | 40% |
+| 10 Hz | 2s | 2s  | narrow | 100k | 44% |
+| 10 Hz | 2s | 2s  | narrow | 120k | 54% |
+| 10 Hz | 2s | 2s  | narrow | 140k | 38% |
+| 10 Hz | 2s | 2s  | narrow | 160k | 48% |
+| 10 Hz | 2s | 2s  | narrow | 180k | 48% |
+| 10 Hz | 2s | 2s  | narrow | 200k | 44% |
+| 10 Hz | 2s | .5s | narrow | 120k | 28% |
+| 10 Hz | 2s | 1s  | narrow | 120k | 52% |
+| 10 Hz | 2s | 1.5s| narrow | 120k | 48% |
+| 10 Hz | 2s | 2s  | wide   | 80k  |  |
+| 10 Hz | 2s | 2s  | wide   | 100k |  |
+| 10 Hz | 2s | 2s  | wide   | 120k |  |
+| 10 Hz | 2s | 2s  | wide   | 140k |  |
+| 10 Hz | 2s | 2s  | wide   | 160k |  |
+| 10 Hz | 2s | 2s  | wide   | 180k |  |
+| 10 Hz | 2s | 2s  | wide   | 200k |  |
+| 10 Hz | 2s | .5s | wide   | 120k |  |
+| 10 Hz | 2s | 1s  | wide   | 120k |  |
+| 25 Hz | 2s | 2s  | v2     | 100k | 50% |
+| 25 Hz | 2s | 2s  | v2     | 120k | 36% |
+| 25 Hz | 4s | 4s  | v2     | 100k | 34% |
+| 50 Hz | 2s | 2s  | v2     | 80k  | 44% |
+
+
+## Drive with it in VR
 
 ```bash
 uv run xrc serve --policy xrcollect.policies.lerobot:LeRobotRunner \
@@ -245,7 +275,7 @@ Or load it from the dashboard's Policy tab: ref `xrcollect.policies.lerobot:LeRo
 policy drives until you press Grip. The steps you drive are recorded as operator steps, and the next export keeps
 only those, so your corrections become new training data (DAgger).
 
-## 6. Share on the Hugging Face Hub
+## Share on the Hugging Face Hub
 
 Log in once with a token that has write access (huggingface.co/settings/tokens), or through the browser:
 
@@ -293,4 +323,5 @@ checkpoint above it was about 0.03 std per joint.
 ## Writing your own runner
 
 Any class with `reset(env)` and `act(env) -> (joint targets, grippers 0..1)` works with both `xrc rollout` and
-`xrc serve --policy`. See `xrcollect/policy.py` for the protocol and `xrcollect/policies/lerobot.py` as an example.
+`xrc serve --policy`. With `layout = {"action": "ee", ...}`, `act` returns TCP poses `(n_arms, 7)` `[x y z qw qx qy
+qz]` instead, and the platform solves the IK. See `xrcollect/policy.py` for the protocol and `xrcollect/policies/lerobot.py` as an example.

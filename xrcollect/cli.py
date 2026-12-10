@@ -433,7 +433,8 @@ def rollout(
     import numpy as np
 
     from xrcollect.env import Env, stream_seed
-    from xrcollect.policy import load_policy
+    from xrcollect.ik import ArmIK
+    from xrcollect.policy import action_kind, load_policy, policy_targets
     from xrcollect.recorder import SOURCE_POLICY, control_step, episode_meta, next_episode_path, snapshot, write_episode
     from xrcollect.safety import SafetyFilter
     from xrcollect.task.loader import load_bundle
@@ -442,6 +443,8 @@ def rollout(
     env = Env(load_bundle(rooted(task or cfg.task)))
     runner = load_policy(policy, env, **_policy_args(policy_arg))
     filt = SafetyFilter(env.bundle, env.adapter, cfg.ik, cfg.safety, env.control_dt) if safety else None
+    # A policy trained on TCP poses runs through the operator's IK, as in xrc serve.
+    ik = ArmIK(env.bundle, env.adapter, cfg.ik, env.control_dt) if action_kind(runner) == "ee" else None
     max_steps = max(1, round(seconds / env.control_dt))
     stages = len(env.task.stage_names)
     recorder = None
@@ -459,6 +462,8 @@ def rollout(
             env.reset(seed)
             if filt is not None:
                 filt.reset(env.arm_q)
+            if ik is not None:
+                ik.reset(env.arm_q)
             runner.reset(env)
             steps, success, best = [], False, 0
             frames = []
@@ -466,11 +471,12 @@ def rollout(
             for t in range(max_steps):
                 if recorder is not None and t % video_every == 0:
                     frames.append(np.concatenate(list(recorder.render(env.data).values()), axis=1))
-                q, grippers = runner.act(env)
-                q, grippers = np.asarray(q, float), np.asarray(grippers, float)
+                q, grippers = policy_targets(runner, env, ik)
                 corr = 0.0
                 if filt is not None:
                     q, corr = filt.filter(q, env.arm_q, env.data.qpos[env.b.finger_qadr])
+                if ik is not None:
+                    ik.reset(q)   # the IK goes on from what was executed, as in the runtime
                 before = snapshot(env) if save is not None else None
                 ee = filt.tcp_poses(q) if filt is not None else env.tcp_poses()
                 step, success, progress = control_step(env, before, q, grippers, ee, None, SOURCE_POLICY,

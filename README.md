@@ -611,8 +611,8 @@ The dataset upload includes `xrcollect_manifest.json`, which the runner needs. D
 
 ## Driving with a policy
 
-A policy runner is any class with `reset(env)` and `act(env) -> (joint targets, grippers)`; see
-`xrcollect/policy.py`. xrcollect imports no ML library itself; the bundled `LeRobotRunner`
+A policy runner is any class with `reset(env)` and `act(env) -> (joint targets, grippers)`, or TCP poses instead of
+joint targets for a policy trained on `--action ee` (the platform solves the IK); see `xrcollect/policy.py`. xrcollect imports no ML library itself; the bundled `LeRobotRunner`
 (`xrcollect/policies/lerobot.py`) imports LeRobot only when it's loaded, and runs a LeRobot checkpoint with the
 inputs its export was built with. Load a runner at start-up, or from the Policy tab (ref plus JSON args):
 
