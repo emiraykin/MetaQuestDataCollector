@@ -2,10 +2,10 @@ version = 1
 revision = 5
 requires-python = "==3.12.*"
 resolution-markers = [
-    "(platform_machine == 'AMD64' or platform_machine == 'x86_64') and sys_platform == 'linux'",
+    "(platform_machine == 'AMD64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')",
     "platform_machine == 'arm64' and sys_platform == 'darwin'",
     "sys_platform == 'win32'",
-    "(platform_machine == 'aarch64' or platform_machine == 'arm64') and sys_platform == 'linux'",
+    "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'arm64' and sys_platform == 'linux')",
     "(platform_machine != 'AMD64' and platform_machine != 'aarch64' and platform_machine != 'arm64' and platform_machine != 'x86_64' and sys_platform == 'linux') or (sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32')",
     "platform_machine != 'arm64' and sys_platform == 'darwin'",
 ]
@@ -709,7 +709,7 @@ dataset = [
     { name = "jsonlines" },
     { name = "pandas" },
     { name = "pyarrow" },
-    { name = "torchcodec", marker = "platform_machine == 'arm64' and (sys_platform == 'darwin' or sys_platform == 'linux') or (platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "torchcodec", marker = "(platform_machine == 'arm64' and sys_platform == 'darwin') or (platform_machine == 'AMD64' and sys_platform == 'linux') or (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'arm64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or sys_platform == 'win32'" },
 ]
 training = [
     { name = "accelerate" },
@@ -718,7 +718,7 @@ training = [
     { name = "jsonlines" },
     { name = "pandas" },
     { name = "pyarrow" },
-    { name = "torchcodec", marker = "platform_machine == 'arm64' and (sys_platform == 'darwin' or sys_platform == 'linux') or (platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "torchcodec", marker = "(platform_machine == 'arm64' and sys_platform == 'darwin') or (platform_machine == 'AMD64' and sys_platform == 'linux') or (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'arm64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or sys_platform == 'win32'" },
     { name = "trackio" },
     { name = "trackio", extra = ["apple-gpu"], marker = "sys_platform == 'darwin'" },
     { name = "trackio", extra = ["gpu"], marker = "sys_platform != 'darwin'" },
@@ -727,6 +727,17 @@ viz = [
     { name = "foxglove-sdk" },
     { name = "rerun-sdk" },
 ]
+
+[[package]]
+name = "lerobot-policy-act-multicam"
+version = "0.1.0"
+source = { editable = "training/lerobot_policy_act_multicam" }
+dependencies = [
+    { name = "lerobot" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "lerobot", specifier = ">=0.7" }]
 
 [[package]]
 name = "markdown-it-py"
@@ -1873,6 +1884,7 @@ mesh = [
 ]
 train = [
     { name = "lerobot", extra = ["dataset", "training", "viz"] },
+    { name = "lerobot-policy-act-multicam" },
 ]
 
 [package.dev-dependencies]
@@ -1891,6 +1903,7 @@ requires-dist = [
     { name = "h5py", specifier = ">=3.10" },
     { name = "lerobot", extras = ["dataset", "viz"], marker = "extra == 'lerobot'" },
     { name = "lerobot", extras = ["dataset", "viz", "training"], marker = "extra == 'train'" },
+    { name = "lerobot-policy-act-multicam", marker = "extra == 'train'", editable = "training/lerobot_policy_act_multicam" },
     { name = "mink", specifier = ">=0.0.5" },
     { name = "mujoco", specifier = ">=3.2" },
     { name = "mujoco-stubs", specifier = ">=4.0.0.1" },

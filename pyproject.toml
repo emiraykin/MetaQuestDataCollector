@@ -27,7 +27,8 @@ dependencies = [
 # LeRobot dataset export (xrcollect/export/lerobot.py). Brings torch.
 lerobot = ["lerobot[dataset,viz]"]   # LeRobot >= 0.7: [dataset] for LeRobotDataset, [viz] for lerobot-dataset-viz (Rerun)
 # Training policies on an export with `lerobot-train` (accelerate, Trackio). Not used by the platform itself.
-train = ["lerobot[dataset,viz,training]"]
+# lerobot_policy_act_multicam: `--policy.type=act_multicam`, ACT with one backbone per camera (training/).
+train = ["lerobot[dataset,viz,training]", "lerobot_policy_act_multicam"]
 # `xrc import-mesh`: convex decomposition of arbitrary meshes.
 mesh = ["coacd>=1.0", "trimesh>=4.0"]
 
@@ -53,3 +54,6 @@ line-length = 120
 [tool.uv]
 # lerobot -> pynput -> evdev needs a C compiler; only lerobot's keyboard teleop uses it, never dataset export.
 override-dependencies = ["evdev; sys_platform == 'never'"]
+
+[tool.uv.sources]
+lerobot_policy_act_multicam = { path = "training/lerobot_policy_act_multicam", editable = true }

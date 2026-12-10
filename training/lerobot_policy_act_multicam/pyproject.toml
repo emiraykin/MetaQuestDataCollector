@@ -1,0 +1,13 @@
+[project]
+name = "lerobot_policy_act_multicam"
+version = "0.1.0"
+description = "LeRobot plugin: ACT with one ResNet backbone per camera (policy type act_multicam)"
+requires-python = ">=3.12"
+dependencies = ["lerobot>=0.7"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["lerobot_policy_act_multicam"]
