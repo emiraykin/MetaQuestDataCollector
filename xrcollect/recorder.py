@@ -73,7 +73,7 @@ import numpy as np
 import yaml
 
 from xrcollect.embodiment.base import join_action
-from xrcollect.env import CONTACT_KINDS
+from xrcollect.env import CONTACT_KINDS, Env
 from xrcollect.protocol import N_BUTTONS, N_HAND_JOINTS, InputFrame
 
 SCHEMA_VERSION = 1
@@ -141,7 +141,7 @@ def make_step(env, before: Snapshot, q_target: np.ndarray, grippers: np.ndarray,
     }
 
 
-def control_step(env, before: Snapshot | None, q: np.ndarray, grippers: np.ndarray, ee_targets, teleop: dict | None,
+def control_step(env: Env, before: Snapshot | None, q: np.ndarray, grippers: np.ndarray, ee_targets, teleop: dict | None,
                  source: int = SOURCE_OPERATOR, q_recorded: np.ndarray | None = None,
                  progress: int | None = None, correction: float = 0.0) -> tuple[dict | None, bool, int]:
     """One control step, the same for the live runtime, policy rollouts, scripted experts and generated takes:

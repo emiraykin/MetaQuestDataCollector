@@ -39,7 +39,8 @@ One tick = 1/50 s of sim time, in this order (`runtime.py` docstring):
    placement into the MuJoCo world, jump rejection, One-Euro filter, clutch, workspace clamp. A frame older than
    `INPUT_TIMEOUT_S` (0.25 s) counts as lost tracking, and the arm freezes.
 3. **Driver**: the operator's targets go through IK (`ik.py`). In policy mode, or shared mode before a takeover,
-   `PolicyRunner.act(env)` drives instead.
+   `PolicyRunner.act(env)` drives instead (`policy.policy_targets`): joint targets as they are, or, for a runner
+   with `layout["action"] == "ee"`, TCP poses that go through the same `ArmIK` as the operator's targets.
 4. **Safety filter** (`safety.py`): every joint target, whoever made it, is clamped away from collisions. The
    result is the recorded action.
 5. **Recorder tick**: countdown, auto-stop when success has held for `auto_stop_tail_s`.

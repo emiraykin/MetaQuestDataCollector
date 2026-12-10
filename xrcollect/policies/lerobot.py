@@ -11,7 +11,9 @@ is built like the export the policy was trained on (its manifest, found through 
 the same state channels (`export.base.observation_arrays`), the same cameras rendered the same way
 (`CameraRenderer`), at the dataset's frame rate. A 25 fps dataset in a 50 Hz scene asks the policy every second
 control step and holds its action in between, the way the export paired frames with actions. Works for any
-LeRobot policy type that `select_action` drives (ACT, Diffusion, ...), not only ACT.
+LeRobot policy type that `select_action` drives (ACT, Diffusion, ...), not only ACT, and for both action layouts
+of an export: joint targets, or TCP poses (`xrc export --action ee`), which the platform turns into joint targets
+with the operator's IK (`policy.policy_targets`).
 """
 
 from __future__ import annotations
@@ -23,8 +25,9 @@ from pathlib import Path
 import numpy as np
 
 from xrcollect.config import rooted
+from xrcollect.policy import PolicyRunner
 from xrcollect.embodiment.base import split_action
-from xrcollect.export.base import FeatureLayout, observation_arrays, read_manifest
+from xrcollect.export.base import FeatureLayout, observation_arrays, read_manifest, split_ee_action
 
 log = logging.getLogger(__name__)
 
@@ -49,7 +52,7 @@ def dataset_root(model: Path, dataset: str | None = None) -> Path:
     return rooted(root)
 
 
-class LeRobotRunner:
+class LeRobotRunner(PolicyRunner):
     def __init__(self, env_info: dict, checkpoint: str, dataset: str | None = None, device: str | None = None,
                  n_action_steps: int | None = None, **_):
         """checkpoint: see the module docstring. dataset: the export it was trained on (default: from its
@@ -67,8 +70,8 @@ class LeRobotRunner:
         model = model_dir(checkpoint)
         manifest = read_manifest(dataset_root(model, dataset))
         self.fl = FeatureLayout(**manifest["layout"])
-        if self.fl.action != "joint":
-            raise ValueError(f"{model}: trained on {self.fl.action!r} actions; this runner drives joint targets only")
+        if self.fl.action not in ("joint", "ee"):
+            raise ValueError(f"{model}: trained on {self.fl.action!r} actions; this runner knows joint and ee")
         if env_info["task_version"] not in manifest.get("task_versions", [env_info["task_version"]]):
             log.warning("%s was trained on task versions %s; the scene is %s (edited since?)", model,
                         manifest["task_versions"], env_info["task_version"])
@@ -78,10 +81,12 @@ class LeRobotRunner:
         if hz % self.fps:
             raise ValueError(f"the policy runs at {self.fps} fps, which does not divide the scene's {hz} Hz")
         self.stride = hz // self.fps
-        self.layout = {"action_names": manifest["names"]["action"], "cameras": self.cameras}
+        self.layout = {"action": self.fl.action, "action_names": manifest["names"]["action"],
+                       "cameras": self.cameras}
         ckpt = model.parent if model.name == "pretrained_model" else model   # <run>/checkpoints/<step>
         self.name = f"{ckpt.parent.parent.name}@{ckpt.name}" if ckpt.parent.name == "checkpoints" else ckpt.name
-        self.n_joints = len(manifest["names"]["action"]) // len(env_info["arms"]) - 1
+        self.n_arms = len(env_info["arms"])
+        self.n_joints = len(manifest["names"]["action"]) // self.n_arms - 1   # joint layout only
 
         device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         cfg = PreTrainedConfig.from_pretrained(model)
@@ -114,6 +119,9 @@ class LeRobotRunner:
         if self.action is None or self.t % self.stride == 0:
             self.action = self.predict(env)
         self.t += 1
+        if self.fl.action == "ee":
+            poses, grip = split_ee_action(self.action, self.n_arms)
+            return poses, np.clip(grip, 0.0, 1.0)
         q, grip = split_action(self.action, self.n_joints)
         return q, np.clip(grip, 0.0, 1.0)
 

@@ -28,6 +28,7 @@ from xrcollect.audit import Segment, annotation_segments, audit_dir, load_curati
 from xrcollect.config import ROOT, CurateConfig
 from xrcollect.embodiment.base import join_action, split_action
 from xrcollect.env import env_from_episode
+from xrcollect.frames import mat_to_quat_wxyz
 from xrcollect.recorder import read_episode
 from xrcollect.scene.render import AppearanceRandomizer, CameraRenderer
 from xrcollect.task.loader import load_object
@@ -75,6 +76,30 @@ def rot6d(quat_wxyz: np.ndarray) -> np.ndarray:
 def ee9(pose: np.ndarray) -> np.ndarray:
     """(..., 7) [xyz, qwxyz] -> (..., 9) [xyz, 6D rotation]."""
     return np.concatenate([pose[..., :3], rot6d(pose[..., 3:7])], -1)
+
+
+def rot6d_to_mat(r6: np.ndarray) -> np.ndarray:
+    """(..., 6) -> (..., 3, 3), the inverse of `rot6d`: Gram-Schmidt on the two columns, so a policy's
+    not-quite-orthonormal prediction still gives a rotation."""
+    r6 = np.asarray(r6, float)
+    c1 = r6[..., :3] / np.linalg.norm(r6[..., :3], axis=-1, keepdims=True)
+    c2 = r6[..., 3:6] - np.sum(c1 * r6[..., 3:6], -1, keepdims=True) * c1
+    c2 = c2 / np.linalg.norm(c2, axis=-1, keepdims=True)
+    return np.stack([c1, c2, np.cross(c1, c2)], -1)
+
+
+def pose7(ee: np.ndarray) -> np.ndarray:
+    """(..., 9) [xyz, 6D rotation] -> (..., 7) [xyz, qwxyz], the inverse of `ee9` (up to the quaternion sign)."""
+    ee = np.asarray(ee, float)
+    R = rot6d_to_mat(ee[..., 3:9]).reshape(-1, 3, 3)
+    quats = np.stack([mat_to_quat_wxyz(r) for r in R]).reshape(*ee.shape[:-1], 4)
+    return np.concatenate([ee[..., :3], quats], -1)
+
+
+def split_ee_action(action: np.ndarray, n_arms: int) -> tuple[np.ndarray, np.ndarray]:
+    """One `ee` action [9 per arm, then n grippers] -> (TCP poses (n, 7) [xyz qwxyz], grippers (n,))."""
+    action = np.asarray(action, float)
+    return pose7(action[:9 * n_arms].reshape(n_arms, 9)), action[9 * n_arms:9 * n_arms + n_arms]
 
 
 def state_names(layout: FeatureLayout, meta: dict) -> list[str]:

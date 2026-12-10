@@ -30,7 +30,7 @@ from xrcollect.config import Config
 from xrcollect.env import CONTACT_KINDS, Env, env_from_episode
 from xrcollect.frames import mat_to_quat_wxyz, quat_wxyz_to_mat
 from xrcollect.ik import ArmIK
-from xrcollect.policy import load_policy
+from xrcollect.policy import env_info, load_policy, policy_targets
 from xrcollect.protocol import InputFrame, pack_pose_frame, pose_flags
 from xrcollect.recorder import (SOURCE_OPERATOR, SOURCE_POLICY, Recorder, RecState, control_step, read_episode,
                                 snapshot, teleop_fields)
@@ -199,7 +199,9 @@ class Runtime:
         return True
 
     def _drop_policy_if_mismatch(self, env: Env) -> None:
-        if self.policy is not None and env.adapter.action_layout() != self.env.adapter.action_layout():
+        """A scene switch with other arms or joints: the loaded policy can't drive it."""
+        if self.policy is not None and any(env_info(env)[k] != env_info(self.env)[k]
+                                           for k in ("action_names", "ee_action_names")):
             self._drop_policy()
             self.control_mode = "teleop"
 
@@ -800,8 +802,8 @@ class Runtime:
         if driver == "policy":
             if self._driver != "policy":  # (re)starting: fresh from the current state
                 self.policy.reset(env)
-            q_wanted, grippers = self.policy.act(env)
-            q_wanted, grippers = np.asarray(q_wanted, float), np.array(grippers, float)
+                self.ik.reset(q_measured)  # an ee policy's targets go through the IK: start it at the arms
+            q_wanted, grippers = policy_targets(self.policy, env, self.ik)
             self._policy_grip = grippers.copy()
             self._grip_latch = [None] * n_arms
         else:

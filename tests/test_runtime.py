@@ -10,7 +10,7 @@ import yaml
 
 from conftest import controllers, ticks
 from xrcollect.audit import load_curation
-from xrcollect.policy import HoldRunner, LayoutMismatch, env_info, load_policy
+from xrcollect.policy import HoldRunner, LayoutMismatch, action_kind, env_info, load_policy
 from xrcollect.recorder import SOURCE_OPERATOR, SOURCE_POLICY, RecState, read_episode
 from xrcollect.runtime import Runtime
 from xrcollect.task.loader import load_bundle
@@ -249,6 +249,35 @@ def test_shared_control_takeover_does_not_jump_and_is_recorded(rt):
     assert rt._driver == "operator"
 
 
+def test_an_ee_policy_drives_through_the_ik_and_takeover_does_not_jump(rt):
+    info = env_info(rt.env)
+    rt.policy = HoldRunner(info, action="ee")
+    assert action_kind(rt.policy) == "ee" and rt.policy.layout["action_names"] == info["ee_action_names"]
+    rt.control_mode = "shared"
+    ticks(rt, 10, controllers())
+    hold = rt.policy.x0.copy()
+    ticks(rt, 50, controllers())
+    assert rt._driver == "policy"
+    assert np.linalg.norm(rt.env.tcp_poses()[:, :3] - hold[:, :3], axis=1).max() < 0.005
+    rt.policy.x0[:, 2] += 0.05                         # the policy asks for 5 cm up: the IK follows
+    ticks(rt, 75, controllers())
+    assert np.linalg.norm(rt.env.tcp_poses()[:, :3] - rt.policy.x0[:, :3], axis=1).max() < 0.01
+    tcp = rt.env.tcp_poses()[:, :3].copy()
+    ticks(rt, 3, controllers(squeeze_left=1.0))         # Grip: the operator takes over
+    ticks(rt, 20, controllers())
+    assert rt._driver == "operator"
+    assert np.linalg.norm(rt.env.tcp_poses()[:, :3] - tcp, axis=1).max() < 0.01
+    with pytest.raises(LayoutMismatch):                # ee names for another arm set are refused
+        class WrongEE(HoldRunner):
+            def __init__(self, info, **kw):
+                super().__init__(info, action="ee")
+                self.layout["action_names"] = self.layout["action_names"][:9] + ["l_gripper"]
+
+        import xrcollect.policy as P
+        P.WrongEE = WrongEE
+        load_policy("xrcollect.policy:WrongEE", rt.env)
+
+
 def test_policy_layout_must_match_and_modes_need_a_policy(rt):
     rt._handle("set_control_mode", {"mode": "policy"}, 0.0)
     assert rt.control_mode == "teleop"
@@ -416,3 +445,9 @@ def test_rollout_runs_a_policy_headless_and_saves_replayable_takes(tmp_path):
     assert (data["control/source"] == SOURCE_POLICY).all() and len(data["time"]) == 10
     if shutil.which("ffmpeg"):
         assert sorted(f.name for f in (tmp_path / "vid").iterdir()) == ["ep000_fail.mp4", "ep001_fail.mp4"]
+    res = CliRunner().invoke(app, ["rollout", "xrcollect.policy:HoldRunner", "--policy-arg", "action=ee",
+                                   "--policy-arg", "wiggle=0.02", "--task", "tasks/stack_two_blocks", "--n", "1",
+                                   "--seconds", "0.2", "--save", str(tmp_path / "roll_ee")])
+    assert res.exit_code == 0, res.output              # a policy on TCP poses runs headless through the IK
+    _, data = read_episode(sorted((tmp_path / "roll_ee").glob("*.hdf5"))[0])
+    assert len(data["time"]) == 10
