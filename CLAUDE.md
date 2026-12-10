@@ -24,9 +24,10 @@ a relative path).
 ## Commands
 
 ```bash
-./scripts/install.sh [--lerobot] [--mesh] [--e2e] [--all] [--yes]   # all setup below in one go, no sudo, re-runnable
+./scripts/install.sh [--lerobot] [--torch cu126|cpu] [--mesh] [--e2e] [--all] [--yes]   # all setup below, no sudo, re-runnable
 ./scripts/fetch_assets.sh               # Franka model from mujoco_menagerie -> assets/third_party/ (gitignored)
-uv sync                                 # extras: --extra lerobot (LeRobot export, brings torch), --extra mesh (import-mesh)
+uv sync                                 # extras: --extra lerobot (LeRobot export, brings torch), --extra mesh (import-mesh),
+                                        # at most one of --extra cu126 (older GPUs) / --extra cpu: torch build (default: PyPI)
 (cd web && npm ci && npm run build)     # the server serves web/dist: rebuild after every web change
 uv run xrc doctor                       # environment checklist (assets, EGL, web build, protocol drift, adb)
 

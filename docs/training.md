@@ -15,6 +15,7 @@ data/episodes/*.hdf5 --xrc export--> data/exports/<set> --lerobot-train--> outpu
 
 ```bash
 uv sync --extra lerobot --extra train    # LeRobot + torch; name every extra you want on each uv sync
+                                         # + --extra cu126 on older GPUs (GTX 10xx), --extra cpu without one
 ```
 
 `lerobot` is enough to export and to run a checkpoint (`xrc rollout`, `xrc serve --policy`). `train` adds what

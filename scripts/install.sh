@@ -4,6 +4,8 @@
 #
 #   ./scripts/install.sh                 # the basics
 #   ./scripts/install.sh --lerobot       # + LeRobot exporter (brings torch, a few GB)
+#   ./scripts/install.sh --lerobot --torch cu126   # torch build: default (PyPI, recent GPUs) | cu126 (older GPUs
+#                                        #   such as GTX 10xx) | cpu (no NVIDIA GPU)
 #   ./scripts/install.sh --mesh          # + `xrc import-mesh`
 #   ./scripts/install.sh --e2e           # + headset-free end-to-end tests (Playwright + Chromium)
 #   ./scripts/install.sh --all --yes     # everything, no questions
@@ -18,9 +20,13 @@ TOOLS="$ROOT/.tools"
 NODE_LINE="22"  # LTS line downloaded when no usable Node is found
 
 EXTRAS=() E2E=0 YES=0 DOCTOR=1
-usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; }
-for a in "$@"; do
+usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; }
+TORCH=""
+while [ $# -gt 0 ]; do
+  a="$1"; shift
   case "$a" in
+    --torch) [ $# -gt 0 ] || { echo "--torch needs default, cu126 or cpu" >&2; exit 2; }; TORCH="$1"; shift ;;
+    --torch=*) TORCH="${a#--torch=}" ;;
     --lerobot) EXTRAS+=(lerobot) ;;
     --mesh) EXTRAS+=(mesh) ;;
     --e2e) E2E=1 ;;
@@ -31,6 +37,11 @@ for a in "$@"; do
     *) echo "unknown option: $a" >&2; usage; exit 2 ;;
   esac
 done
+case "$TORCH" in
+  ""|default) ;;
+  cu126|cpu) EXTRAS+=("$TORCH") ;;   # pyproject extras: torch from the matching PyTorch wheel index
+  *) echo "--torch must be default, cu126 or cpu (got $TORCH)" >&2; exit 2 ;;
+esac
 
 if [ -t 1 ]; then B=$'\e[1m' G=$'\e[32m' Y=$'\e[33m' R=$'\e[31m' N=$'\e[0m'; else B="" G="" Y="" R="" N=""; fi
 step() { printf '\n%s==> %s%s\n' "$B" "$*" "$N"; }

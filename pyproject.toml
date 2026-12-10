@@ -6,7 +6,7 @@ readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "mujoco>=3.2",
+    "mujoco>=4.0.0",
     "mink>=0.0.5",
     "numpy>=1.26",
     "fastapi>=0.110",
@@ -27,9 +27,14 @@ dependencies = [
 # LeRobot dataset export (xrcollect/export/lerobot.py). Brings torch.
 lerobot = ["lerobot[dataset,viz]"]   # LeRobot >= 0.7: [dataset] for LeRobotDataset, [viz] for lerobot-dataset-viz (Rerun)
 # Training policies on an export with `lerobot-train` (accelerate, Trackio). Not used by the platform itself.
-train = ["lerobot[dataset,viz,training]"]
+train = ["lerobot[dataset,viz,training,diffusion]"]
 # `xrc import-mesh`: convex decomposition of arbitrary meshes.
 mesh = ["coacd>=1.0", "trimesh>=4.0"]
+# Which torch build lerobot/train get. None of these: PyPI's default (current CUDA, recent GPUs). At most one:
+#   cu126  CUDA 12.6 wheels: still built for older GPUs (Pascal, e.g. GTX 10xx) that newer CUDA builds dropped
+#   cpu    CPU-only wheels (no NVIDIA GPU; much smaller download)
+cu126 = ["torch", "torchvision"]
+cpu = ["torch", "torchvision"]
 
 [dependency-groups]
 dev = ["pytest>=8.0", "httpx>=0.27"]
@@ -53,3 +58,18 @@ line-length = 120
 [tool.uv]
 # lerobot -> pynput -> evdev needs a C compiler; only lerobot's keyboard teleop uses it, never dataset export.
 override-dependencies = ["evdev; sys_platform == 'never'"]
+conflicts = [[{ extra = "cu126" }, { extra = "cpu" }]]
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu126", extra = "cu126" }, { index = "pytorch-cpu", extra = "cpu" }]
+torchvision = [{ index = "pytorch-cu126", extra = "cu126" }, { index = "pytorch-cpu", extra = "cpu" }]
