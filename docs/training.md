@@ -111,6 +111,12 @@ since the export: the rollout still runs, but check that the change doesn't alte
 - **Same loop as live:** the policy's targets go through the same safety filter and control step as in
   `xrc serve`.
 - **End of an episode:** at the task's success check, or after `--seconds` (default 40).
+- **No latency by default:** the sim waits while the policy computes, as in most simulation benchmarks, so inference
+  time costs no sim time. `--policy-arg delay=<frames>` simulates a real robot's latency instead: a chunk planned
+  from the image at frame t takes over at t + delay, from its entry `delay` (the entries before it are already in
+  the past), and the previous chunk keeps playing meanwhile. Re-plans stay every `n_action_steps` frames, and
+  `delay + n_action_steps` must fit in the chunk (100 for ACT). At 25 fps one frame is 40 ms. Since the delay is
+  a fixed number rather than the GPU's speed, runs stay comparable.
 
 | Option | |
 | --- | --- |
@@ -121,6 +127,12 @@ since the export: the rollout still runs, but check that the change doesn't alte
 | `--video <dir>` | one MP4 per episode, `ep000_success.mp4` / `ep001_fail.mp4`: the scene cameras side by side at 25 fps (needs `ffmpeg`) |
 | `--video-cameras a,b` | which cameras go in the videos (default: all of the scene's) |
 | `--out <file.json>` | per-episode results (seed, success, time, stages reached) |
+| `--viewer` | watch live in MuJoCo's viewer, slowed to real time; closing the window stops the run |
+
+The viewer and the videos also show what the policy is doing: the policy frame, which chunk runs and at which
+entry, when the next image is taken, `CALCULATING` (yellow in videos) while a delayed chunk is on its way and
+`APPLIED` (green) when a new chunk takes over. Any runner can supply these rows through an optional
+`overlay() -> [(label, text, kind)]` method.
 | `--no-safety` | skip the safety filter |
 
 To compare checkpoints:

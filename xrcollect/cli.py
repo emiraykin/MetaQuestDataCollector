@@ -401,6 +401,27 @@ def validate_task(
         raise typer.Exit(1)
 
 
+_ROW_COLOURS = {"": (215, 210, 205), "busy": (244, 211, 69), "new": (131, 193, 103)}
+
+
+def _with_rows(frame, rows: list) -> "np.ndarray":
+    """A video frame with a strip below it listing (label, text, kind) rows (kind colours the row). The strip has
+    room for 6 rows whatever the count, since every frame of a video must be the same size."""
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFont
+
+    font = ImageFont.load_default(size=15)
+    h, w = frame.shape[:2]
+    img = Image.new("RGB", (w, h + 8 + 19 * 6), (15, 15, 20))
+    img.paste(Image.fromarray(frame), (0, 0))
+    draw = ImageDraw.Draw(img)
+    for j, (label, text, kind) in enumerate(rows[:6]):
+        y, col = h + 4 + 19 * j, _ROW_COLOURS.get(kind, _ROW_COLOURS[""])
+        draw.text((8, y), label, font=font, fill=col)
+        draw.text((130, y), text, font=font, fill=col)
+    return np.asarray(img)
+
+
 def _write_mp4(path: Path, frames: list, fps: float) -> None:
     """RGB frames (H, W, 3) uint8 -> H.264 MP4 through the ffmpeg binary."""
     if shutil.which("ffmpeg") is None:
@@ -424,6 +445,7 @@ def rollout(
     video: Optional[Path] = typer.Option(None, help="Folder for one MP4 per episode (needs ffmpeg)"),
     video_cameras: Optional[str] = typer.Option(None, help="Cameras side by side in the videos (default: all)"),
     out: Optional[Path] = typer.Option(None, help="Write the results as JSON"),
+    viewer: bool = typer.Option(False, help="Watch live in MuJoCo's viewer, slowed to real time (close it to stop)"),
     config: Optional[Path] = typer.Option(None, help="YAML config (default: config.yaml)"),
 ):
     """Run a policy on fresh start layouts without a headset and report its success rate."""
@@ -451,22 +473,37 @@ def rollout(
         cams = env.camera_names if video_cameras is None else video_cameras.split(",")
         recorder = CameraRenderer(env.model, 240, 320, cams)
         video_every = max(1, round(env.control_hz / 25))
+    win = None
     typer.echo(f"{runner.name} on {env.task.name} (version {env.bundle.version}): {n} episodes, {seconds:g} s each")
     results = []
     try:
         for i in range(n):
+            if win is not None and not win.is_running():
+                break
             seed = stream_seed("eval", i)
             env.reset(seed)
             if filt is not None:
                 filt.reset(env.arm_q)
             runner.reset(env)
+            if viewer and win is None:   # after the runner's EGL renderers exist: the other order fails on NVIDIA
+                import mujoco.viewer
+
+                win = mujoco.viewer.launch_passive(env.model, env.data)
             steps, success, best = [], False, 0
             frames = []
             t0 = time.perf_counter()
             for t in range(max_steps):
+                image = None
                 if recorder is not None and t % video_every == 0:
-                    frames.append(np.concatenate(list(recorder.render(env.data).values()), axis=1))
+                    image = np.concatenate(list(recorder.render(env.data).values()), axis=1)
                 q, grippers = runner.act(env)
+                if image is not None or win is not None:     # what the policy is doing, as text
+                    rows = [("episode", f"{i}  (seed {seed})", ""), ("sim time", f"{t * env.control_dt:.2f} s", "")]
+                    rows += runner.overlay() if hasattr(runner, "overlay") else []
+                    if image is not None:
+                        frames.append(_with_rows(image, rows))
+                    if win is not None:
+                        win.set_texts((None, None, "\n".join(r[0] for r in rows), "\n".join(r[1] for r in rows)))
                 q, grippers = np.asarray(q, float), np.asarray(grippers, float)
                 corr = 0.0
                 if filt is not None:
@@ -478,8 +515,15 @@ def rollout(
                 best = max(best, progress)
                 if step is not None:
                     steps.append(step)
+                if win is not None:
+                    if not win.is_running():
+                        break
+                    win.sync()
+                    time.sleep(max(0.0, t0 + (t + 1) * env.control_dt - time.perf_counter()))
                 if success:
                     break
+            if win is not None and not win.is_running() and not success:
+                break                                          # closed mid-episode: not a result
             took = (t + 1) * env.control_dt
             results.append({"episode": i, "seed": seed, "success": success, "seconds": round(took, 2),
                             "progress": int(best), "stages": stages,
@@ -496,6 +540,8 @@ def rollout(
         runner.close()
         if recorder is not None:
             recorder.close()
+        if win is not None:
+            win.close()
     ok = [r for r in results if r["success"]]
     rate = len(ok) / max(len(results), 1)
     mean_t = float(np.mean([r["seconds"] for r in ok])) if ok else float("nan")

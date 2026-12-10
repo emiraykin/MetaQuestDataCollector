@@ -11,7 +11,8 @@ is built like the export the policy was trained on (its manifest, found through 
 the same state channels (`export.base.observation_arrays`), the same cameras rendered the same way
 (`CameraRenderer`), at the dataset's frame rate. A 25 fps dataset in a 50 Hz scene asks the policy every second
 control step and holds its action in between, the way the export paired frames with actions. Works for any
-LeRobot policy type that `select_action` drives (ACT, Diffusion, ...), not only ACT.
+LeRobot policy type that `select_action` drives (ACT, Diffusion, ...), not only ACT; `delay` needs
+`predict_action_chunk` (both have it).
 """
 
 from __future__ import annotations
@@ -51,18 +52,23 @@ def dataset_root(model: Path, dataset: str | None = None) -> Path:
 
 class LeRobotRunner:
     def __init__(self, env_info: dict, checkpoint: str, dataset: str | None = None, device: str | None = None,
-                 n_action_steps: int | None = None, **_):
+                 n_action_steps: int | None = None, delay: int = 0, **_):
         """checkpoint: see the module docstring. dataset: the export it was trained on (default: from its
         train_config). device: cuda when available. n_action_steps: actions executed per prediction (ACT: up
-        to chunk_size; fewer re-plans more often)."""
+        to chunk_size; fewer re-plans more often). delay: simulated inference latency in policy frames (1/fps
+        each), as on a real robot: a chunk planned from the frame-t image takes over only at t + delay, from its
+        entry `delay`; until then the previous chunk keeps playing. Re-plans stay every n_action_steps frames.
+        The sim still waits for the GPU, so a run is reproducible whatever the GPU's speed."""
         try:
             import torch
             from lerobot.configs.policies import PreTrainedConfig
             from lerobot.policies import make_pre_post_processors
             from lerobot.policies.factory import get_policy_class
+            from lerobot.utils.import_utils import register_third_party_plugins
         except ImportError as e:
             raise RuntimeError("the LeRobot runner needs the lerobot package: uv sync --extra lerobot") from e
 
+        register_third_party_plugins()   # policy types from installed lerobot_policy_* packages (act_multicam)
         self.torch = torch
         model = model_dir(checkpoint)
         manifest = read_manifest(dataset_root(model, dataset))
@@ -88,6 +94,11 @@ class LeRobotRunner:
         cfg.device = device
         if n_action_steps is not None:
             cfg.n_action_steps = int(n_action_steps)
+        self.delay, self.n_action_steps = int(delay), int(cfg.n_action_steps)
+        self.horizon = getattr(cfg, "chunk_size", None) or getattr(cfg, "horizon", None)
+        if self.delay and (self.horizon is None or self.n_action_steps + self.delay > self.horizon):
+            raise ValueError(f"delay {self.delay} + n_action_steps {self.n_action_steps} must fit in the "
+                             f"predicted chunk ({self.horizon} actions)")
         self.policy = get_policy_class(cfg.type).from_pretrained(model, config=cfg)
         self.policy.to(device).eval()
         self.pre, self.post = make_pre_post_processors(
@@ -96,6 +107,8 @@ class LeRobotRunner:
         self.renderer = self.renderer_model = None
         self.t = 0
         self.action: np.ndarray | None = None
+        self.frame, self.chunk, self.pending = 0, None, None   # delay > 0: (chunk, frame it was planned at)
+        self.planned = self.applied = 0      # frame whose image made the running chunk; frame it took over
 
     def reset(self, env) -> None:
         if self.renderer is None or self.renderer_model is not env.model:  # the runtime may switch scenes
@@ -109,6 +122,8 @@ class LeRobotRunner:
         self.post.reset()
         self.instruction = env.task.instruction
         self.t, self.action = 0, None
+        self.frame, self.chunk, self.pending = 0, None, None
+        self.planned = self.applied = 0
 
     def act(self, env) -> tuple[np.ndarray, np.ndarray]:
         if self.action is None or self.t % self.stride == 0:
@@ -118,6 +133,52 @@ class LeRobotRunner:
         return q, np.clip(grip, 0.0, 1.0)
 
     def predict(self, env) -> np.ndarray:
+        if self.delay:
+            return self.predict_delayed(env)
+        f = self.frame
+        self.frame += 1
+        if f % self.n_action_steps == 0:    # select_action's queue runs dry: it plans from this frame's image
+            self.planned = self.applied = f
+        with self.torch.inference_mode():
+            action = self.post(self.policy.select_action(self.pre(self.batch(env))))
+        return action.squeeze(0).float().cpu().numpy().astype(np.float64)
+
+    def predict_delayed(self, env) -> np.ndarray:
+        """One policy frame with `delay`: plan every n_action_steps frames, switch `delay` frames later."""
+        f = self.frame
+        self.frame += 1
+        if f % self.n_action_steps == 0:
+            with self.torch.inference_mode():
+                chunk = self.policy.predict_action_chunk(self.pre(self.batch(env)))
+                chunk = self.post(chunk)[0].float().cpu().numpy().astype(np.float64)   # (horizon, action dim)
+            if self.chunk is None:      # the first plan starts at once: the robot waits for it at rest
+                self.chunk, self.applied = (chunk, f), f
+            else:
+                self.pending = (chunk, f)
+        if self.pending is not None and f >= self.pending[1] + self.delay:
+            self.chunk, self.pending, self.applied = self.pending, None, f
+        chunk, self.planned = self.chunk
+        return chunk[f - self.planned]
+
+    def overlay(self) -> list[tuple[str, str, str]]:
+        """(label, text, kind) rows on the chunk being executed, for `xrc rollout` viewer and videos.
+        kind: "" plain, "busy" a chunk is being computed, "new" a chunk just took over."""
+        f = max(self.frame - 1, 0)        # the frame whose action is running
+        n = self.n_action_steps
+        rows = [("frame", f"{f}  ({self.fps} fps)", ""),
+                ("chunk", f"from frame {self.planned}, entry {f - self.planned} of {self.horizon or '?'}", ""),
+                ("next image", f"frame {(f // n + 1) * n} (in {(f // n + 1) * n - f})", "")]
+        if self.pending is not None:
+            p = self.pending[1]
+            rows.append(("CALCULATING", f"chunk from frame {p}, applies at {p + self.delay} "
+                                        f"(in {p + self.delay - f})", "busy"))
+        elif f - self.applied < max(self.fps // 2, 1):
+            how = (f"from entry {self.delay}, {self.delay} stale skipped" if self.delay and self.applied
+                   else "at once, the sim waited")
+            rows.append(("APPLIED", f"chunk from frame {self.planned}, {how}", "new"))
+        return rows
+
+    def batch(self, env) -> dict:
         torch = self.torch
         obs = {k: np.asarray(v)[None] for k, v in env.observe().items()}
         arrays = observation_arrays(obs, self.fl, 1)
@@ -128,9 +189,7 @@ class LeRobotRunner:
         if self.renderer is not None:
             for cam, img in self.renderer.render(env.data).items():   # HWC uint8 -> CHW float 0..1, as training
                 batch[f"observation.images.{cam}"] = torch.from_numpy(img).permute(2, 0, 1).float() / 255.0
-        with torch.inference_mode():
-            action = self.post(self.policy.select_action(self.pre(batch)))
-        return action.squeeze(0).float().cpu().numpy().astype(np.float64)
+        return batch
 
     def close(self) -> None:
         if self.renderer is not None:
