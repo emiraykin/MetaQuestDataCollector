@@ -124,6 +124,17 @@ since the export: the rollout still runs, but check that the change doesn't alte
 | `--out <file.json>` | per-episode results (seed, success, time, stages reached) |
 | `--no-safety` | skip the safety filter |
 
+The LeRobot runner takes `n_action_steps` (actions executed per prediction) and, for ACT,
+`temporal_ensemble_coeff`. With a coefficient (0.01 as in the ACT paper), the policy predicts a chunk every
+frame and executes the weighted mean of every chunk that covers that frame; this implies `n_action_steps=1` and
+needs no retraining. Use it instead of a small `n_action_steps` when you want the policy to re-plan often:
+consecutive chunks tend to disagree where they meet, so re-planning every few frames without averaging makes
+the arm dither. On `cups_wide_ee_10hz` at 140k (chunk 20 at 10 fps), going from `n_action_steps=20` to 2 dropped
+success from about 50% to 8%, and the commanded motion reversed direction on half of the 10 Hz steps.
+
+`scripts/rollout.sh <run> <checkpoint> <n_action_steps> [coeff]` writes each setting to its own folder,
+`outputs/eval/<run>/<checkpoint>/n<steps>/` or `.../te<coeff>/` (`results.json`, `episodes/`, `videos/`).
+
 To compare checkpoints:
 
 ```bash
@@ -235,31 +246,29 @@ operator drives with (`policy.policy_targets`), then the safety filter. If the t
 warns that the task version differs from the one it was trained on.
 
 ## Results
-| Control | Infer | Execute | Dataset | Checkpoint | Success |
+All datasets have a control frequency of 10Hz.
+All rollouts are run for a max duration of 20s.
+Each policy is evaluated using 50 rollouts.
+| Space | Infer | Execute | Dataset | Checkpoint | Success |
 | --- | --- | --- | --- | --- | --- |
-| 10 Hz | 2s | 2s  | narrow | 80k  | 40% |
-| 10 Hz | 2s | 2s  | narrow | 100k | 44% |
-| 10 Hz | 2s | 2s  | narrow | 120k | 54% |
-| 10 Hz | 2s | 2s  | narrow | 140k | 38% |
-| 10 Hz | 2s | 2s  | narrow | 160k | 48% |
-| 10 Hz | 2s | 2s  | narrow | 180k | 48% |
-| 10 Hz | 2s | 2s  | narrow | 200k | 44% |
-| 10 Hz | 2s | .5s | narrow | 120k | 28% |
-| 10 Hz | 2s | 1s  | narrow | 120k | 52% |
-| 10 Hz | 2s | 1.5s| narrow | 120k | 48% |
-| 10 Hz | 2s | 2s  | wide   | 80k  |  |
-| 10 Hz | 2s | 2s  | wide   | 100k |  |
-| 10 Hz | 2s | 2s  | wide   | 120k |  |
-| 10 Hz | 2s | 2s  | wide   | 140k |  |
-| 10 Hz | 2s | 2s  | wide   | 160k |  |
-| 10 Hz | 2s | 2s  | wide   | 180k |  |
-| 10 Hz | 2s | 2s  | wide   | 200k |  |
-| 10 Hz | 2s | .5s | wide   | 120k |  |
-| 10 Hz | 2s | 1s  | wide   | 120k |  |
-| 25 Hz | 2s | 2s  | v2     | 100k | 50% |
-| 25 Hz | 2s | 2s  | v2     | 120k | 36% |
-| 25 Hz | 4s | 4s  | v2     | 100k | 34% |
-| 50 Hz | 2s | 2s  | v2     | 80k  | 44% |
+| q  | 2s | 2s  | narrow | 80k  | 40% |
+| q  | 2s | 2s  | narrow | 100k | 44% |
+| q  | 2s | 2s  | narrow | 120k | 54% |
+| q  | 2s | 2s  | narrow | 140k | 38% |
+| q  | 2s | 2s  | narrow | 160k | 48% |
+| q  | 2s | 2s  | narrow | 180k | 48% |
+| q  | 2s | 2s  | narrow | 200k | 44% |
+| q  | 2s | .5s | narrow | 120k | 28% |
+| q  | 2s | 1s  | narrow | 120k | 52% |
+| q  | 2s | 1.5s| narrow | 120k | 48% |
+| ee | 2s | 2s  | wide   | 80k  | 38% |
+| ee | 2s | 2s  | wide   | 100k | 38% |
+| ee | 2s | 2s  | wide   | 120k | 44% |
+| ee | 2s | 2s  | wide   | 140k | 52% |
+| ee | 2s | 2s  | wide   | 160k | 38% |
+| ee | 2s | 2s  | wide   | 180k | 38% |
+| ee | 2s | .5s | wide   | 140k | 36% |
+| ee | 2s | 1s  | wide   | 140k | 54% |
 
 
 ## Drive with it in VR
