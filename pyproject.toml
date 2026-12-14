@@ -53,10 +53,11 @@ packages = ["xrcollect"]
 testpaths = ["tests"]
 
 [tool.ruff]
-line-length = 120
+line-length = 85
 
 [tool.uv]
-# lerobot -> pynput -> evdev needs a C compiler; only lerobot's keyboard teleop uses it, never dataset export.
+# lerobot -> pynput -> evdev needs a C compiler; 
+# only lerobot's keyboard teleop uses it, never dataset export.
 override-dependencies = ["evdev; sys_platform == 'never'"]
 conflicts = [[{ extra = "cu126" }, { extra = "cpu" }]]
 

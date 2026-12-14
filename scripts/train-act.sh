@@ -2,15 +2,14 @@
 
 set -e
 
-if [ "$#" -ne 4 ]; then
-  echo "Usage: $0 <policy name> <dataset name> <training iterations> <chunk size>"
+if [ "$#" -ne 3 ]; then
+  echo "Usage: $0 <dataset name> <training iterations> <chunk size>"
   exit 1
 fi
 
-POL="$1"
-DATA="$2"
-ITERATIONS="$3"
-CHUNK="$4"
+DATA="$1"
+ITERATIONS="$2"
+CHUNK="$3"
 
 CMD=(uv run lerobot-train \
   --dataset.repo_id=xrcollect/${DATA} \
@@ -19,8 +18,8 @@ CMD=(uv run lerobot-train \
   --policy.push_to_hub=false \
   --steps=${ITERATIONS} \
   --save_freq=20000 \
-  --output_dir=outputs/train/${POL} \
-  --job_name=${POL} \
+  --output_dir=outputs/train/act_${DATA}_n${CHUNK} \
+  --job_name=act_${DATA}_n${CHUNK} \
   --policy.type=act \
   --batch_size=8 \
   --policy.chunk_size=${CHUNK} \

@@ -33,13 +33,16 @@ log = logging.getLogger(__name__)
 
 
 def model_dir(checkpoint: str | Path) -> Path:
-    """The `pretrained_model` folder of a run, a checkpoint, or the folder itself."""
+    """The `pretrained_model` folder of a run, a checkpoint,
+    or the folder itself."""
     p = rooted(str(checkpoint))
     for cand in (p, p / "pretrained_model", p / "checkpoints" / "last" / "pretrained_model"):
         if (cand / "config.json").exists() and (cand / "model.safetensors").exists():
             return cand
-    raise FileNotFoundError(f"no LeRobot checkpoint (config.json + model.safetensors) at {p}, {p}/pretrained_model "
-                            f"or {p}/checkpoints/last/pretrained_model")
+    raise FileNotFoundError(
+        f"no LeRobot checkpoint (config.json + model.safetensors) at {p},"
+        + f"{p}/pretrained_model or {p}/checkpoints/last/pretrained_model"
+    )
 
 
 def dataset_root(model: Path, dataset: str | None = None) -> Path:
@@ -53,11 +56,22 @@ def dataset_root(model: Path, dataset: str | None = None) -> Path:
 
 
 class LeRobotRunner(PolicyRunner):
-    def __init__(self, env_info: dict, checkpoint: str, dataset: str | None = None, device: str | None = None,
-                 n_action_steps: int | None = None, **_):
+    def __init__(
+        self,
+        env_info: dict,
+        checkpoint: str,
+        dataset: str | None = None,
+        device: str | None = None,
+        n_action_steps: int | None = None,
+        temporal_ensemble_coeff: float | None = None,
+        **_,
+    ):
         """checkpoint: see the module docstring. dataset: the export it was trained on (default: from its
         train_config). device: cuda when available. n_action_steps: actions executed per prediction (ACT: up
-        to chunk_size; fewer re-plans more often)."""
+        to chunk_size; fewer re-plans more often). temporal_ensemble_coeff: ACT only; predict a chunk every frame and
+        execute the weighted mean of all chunks that cover it (weights exp(-coeff * age), oldest first; 0.01 as in
+        the ACT paper). Implies n_action_steps=1. Consecutive chunks often disagree where they meet, so re-planning
+        often without it makes the arm dither."""
         try:
             import torch
             from lerobot.configs.policies import PreTrainedConfig
@@ -73,30 +87,41 @@ class LeRobotRunner(PolicyRunner):
         if self.fl.action not in ("joint", "ee"):
             raise ValueError(f"{model}: trained on {self.fl.action!r} actions; this runner knows joint and ee")
         if env_info["task_version"] not in manifest.get("task_versions", [env_info["task_version"]]):
-            log.warning("%s was trained on task versions %s; the scene is %s (edited since?)", model,
-                        manifest["task_versions"], env_info["task_version"])
+            log.warning(
+                "%s was trained on task versions %s; the scene is %s (edited since?)",
+                model,
+                manifest["task_versions"],
+                env_info["task_version"],
+            )
         self.cameras = list(manifest["cameras"])
         self.fps = int(manifest["fps"])
         hz = int(env_info["control_hz"])
         if hz % self.fps:
             raise ValueError(f"the policy runs at {self.fps} fps, which does not divide the scene's {hz} Hz")
         self.stride = hz // self.fps
-        self.layout = {"action": self.fl.action, "action_names": manifest["names"]["action"],
-                       "cameras": self.cameras}
-        ckpt = model.parent if model.name == "pretrained_model" else model   # <run>/checkpoints/<step>
+        self.layout = {"action": self.fl.action, "action_names": manifest["names"]["action"], "cameras": self.cameras}
+        ckpt = model.parent if model.name == "pretrained_model" else model  # <run>/checkpoints/<step>
         self.name = f"{ckpt.parent.parent.name}@{ckpt.name}" if ckpt.parent.name == "checkpoints" else ckpt.name
         self.n_arms = len(env_info["arms"])
-        self.n_joints = len(manifest["names"]["action"]) // self.n_arms - 1   # joint layout only
+        self.n_joints = len(manifest["names"]["action"]) // self.n_arms - 1  # joint layout only
 
         device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         cfg = PreTrainedConfig.from_pretrained(model)
         cfg.device = device
         if n_action_steps is not None:
             cfg.n_action_steps = int(n_action_steps)
+        if temporal_ensemble_coeff is not None:   # read when the policy is built, so set before from_pretrained
+            if not hasattr(cfg, "temporal_ensemble_coeff"):
+                raise ValueError(f"temporal_ensemble_coeff: {cfg.type} policies have no temporal ensembling (ACT only)")
+            if n_action_steps is not None and int(n_action_steps) != 1:
+                raise ValueError("temporal_ensemble_coeff needs n_action_steps=1: the policy predicts every frame")
+            cfg.temporal_ensemble_coeff = float(temporal_ensemble_coeff)
+            cfg.n_action_steps = 1
         self.policy = get_policy_class(cfg.type).from_pretrained(model, config=cfg)
         self.policy.to(device).eval()
         self.pre, self.post = make_pre_post_processors(
-            cfg, pretrained_path=str(model), preprocessor_overrides={"device_processor": {"device": device}})
+            cfg, pretrained_path=str(model), preprocessor_overrides={"device_processor": {"device": device}}
+        )
         self.instruction = ""
         self.renderer = self.renderer_model = None
         self.t = 0
@@ -105,6 +130,7 @@ class LeRobotRunner(PolicyRunner):
     def reset(self, env) -> None:
         if self.renderer is None or self.renderer_model is not env.model:  # the runtime may switch scenes
             from xrcollect.scene.render import CameraRenderer
+
             if self.renderer is not None:
                 self.renderer.close()
             self.renderer = CameraRenderer(env.model, *self.fl.image_size, self.cameras) if self.cameras else None
@@ -129,12 +155,11 @@ class LeRobotRunner(PolicyRunner):
         torch = self.torch
         obs = {k: np.asarray(v)[None] for k, v in env.observe().items()}
         arrays = observation_arrays(obs, self.fl, 1)
-        batch = {"observation.state": torch.from_numpy(arrays["state"][0].astype(np.float32)),
-                 "task": self.instruction}
+        batch = {"observation.state": torch.from_numpy(arrays["state"][0].astype(np.float32)), "task": self.instruction}
         if "env_state" in arrays:
             batch["observation.environment_state"] = torch.from_numpy(arrays["env_state"][0].astype(np.float32))
         if self.renderer is not None:
-            for cam, img in self.renderer.render(env.data).items():   # HWC uint8 -> CHW float 0..1, as training
+            for cam, img in self.renderer.render(env.data).items():  # HWC uint8 -> CHW float 0..1, as training
                 batch[f"observation.images.{cam}"] = torch.from_numpy(img).permute(2, 0, 1).float() / 255.0
         with torch.inference_mode():
             action = self.post(self.policy.select_action(self.pre(batch)))
