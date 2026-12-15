@@ -249,26 +249,46 @@ warns that the task version differs from the one it was trained on.
 All datasets have a control frequency of 10Hz.
 All rollouts are run for a max duration of 20s.
 Each policy is evaluated using 50 rollouts.
+
 | Space | Infer | Execute | Dataset | Checkpoint | Success |
 | --- | --- | --- | --- | --- | --- |
-| q  | 2s | 2s  | narrow | 80k  | 40% |
-| q  | 2s | 2s  | narrow | 100k | 44% |
-| q  | 2s | 2s  | narrow | 120k | 54% |
-| q  | 2s | 2s  | narrow | 140k | 38% |
-| q  | 2s | 2s  | narrow | 160k | 48% |
-| q  | 2s | 2s  | narrow | 180k | 48% |
-| q  | 2s | 2s  | narrow | 200k | 44% |
-| q  | 2s | .5s | narrow | 120k | 28% |
-| q  | 2s | 1s  | narrow | 120k | 52% |
-| q  | 2s | 1.5s| narrow | 120k | 48% |
-| ee | 2s | 2s  | wide   | 80k  | 38% |
-| ee | 2s | 2s  | wide   | 100k | 38% |
-| ee | 2s | 2s  | wide   | 120k | 44% |
-| ee | 2s | 2s  | wide   | 140k | 52% |
-| ee | 2s | 2s  | wide   | 160k | 38% |
-| ee | 2s | 2s  | wide   | 180k | 38% |
-| ee | 2s | .5s | wide   | 140k | 36% |
-| ee | 2s | 1s  | wide   | 140k | 54% |
+| q     | 2s | 2s  | narrow | 80k  | 40% |
+| q     | 2s | 2s  | narrow | 100k | 44% |
+| q     | 2s | 2s  | narrow | 120k | 54% |
+| q     | 2s | 2s  | narrow | 140k | 38% |
+| q     | 2s | 2s  | narrow | 160k | 48% |
+| q     | 2s | 2s  | narrow | 180k | 48% |
+| q     | 2s | 2s  | narrow | 200k | 44% |
+| q     | 2s | .5s | narrow | 120k | 28% |
+| q     | 2s | 1s  | narrow | 120k | 52% |
+| q     | 2s | 1.5s| narrow | 120k | 48% |
+| q     | 2s | 2s  | wide   | 80k  | % |
+| q     | 2s | 2s  | wide   | 100k | % |
+| q     | 2s | 2s  | wide   | 120k | % |
+| q     | 2s | 2s  | wide   | 140k | % |
+| q     | 2s | 2s  | wide   | 160k | % |
+| ee    | 2s | 2s  | wide   | 100k | 38% |
+| ee    | 2s | 2s  | wide   | 120k | 44% |
+| ee    | 2s | 2s  | wide   | 140k | 52% |
+| ee    | 2s | 2s  | wide   | 160k | 38% |
+| ee    | 2s | 2s  | wide   | 180k | 38% |
+| ee    | 2s | .2s | wide   | 140k |  8% |
+| ee    | 2s | .5s | wide   | 140k | 36% |
+| ee    | 2s | 1s  | wide   | 140k | 54% |
+| q+vel | 2s | 2s  | wide   | 100k | 22% |
+| q+vel | 2s | 2s  | wide   | 120k | 14% |
+| q+vel | 2s | 2s  | wide   | 140k | 20% |
+| q+vel | 2s | 2s  | wide   | 160k | 16% |
+| q+vel | 2s | 2s  | wide   | 180k | 14% |
+| q+vel | 2s | 2s  | wide   | 200k | 24% |
+| q+vel | 2s | .2s | wide   | 200k |  0% |
+| q+vel | 2s | .5s | wide   | 200k | 18% |
+| q+vel | 2s | 1s  | wide   | 200k | 32% |
+| q     | 2s | 2s  | expert | 60k  | 12% |
+| q     | 2s | 2s  | expert | 80k  | 12% |
+| q     | 2s | 2s  | expert | 100k | 10% |
+| q     | 2s | 2s  | expert | 120k | 12% |
+
 
 
 ## Drive with it in VR

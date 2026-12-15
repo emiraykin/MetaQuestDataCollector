@@ -131,7 +131,8 @@ export interface Status {
   placement: number[]; // column-major 4x4, world -> xr
   table_offset: number;
   control: { mode: "teleop" | "policy" | "shared"; driver: "operator" | "policy"; policy: string | null; ref: string | null;
-    loading: string | null; error: string | null; policy_s: number; safety_rad: number };
+    loading: string | null; error: string | null; policy_s: number; safety_rad: number;
+    target: PerArm<[number, number, number]> | null };   // TCP of the policy's targets before the safety filter, while it drives
   review: Review | null;
   edit: { moved: string[]; file: string } | null;
   ghost: { path: string; i: number; n: number } | null;

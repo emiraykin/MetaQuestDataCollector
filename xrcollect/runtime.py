@@ -181,6 +181,7 @@ class Runtime:
         self._driver = "operator"
         self._safety_rad = 0.0
         self._policy_steps = 0
+        self._policy_target: np.ndarray | None = None  # (n_arms, 3) TCP of the policy's unfiltered targets
         self._branch: dict | None = None
         self._success = False
         self._reset_scene()
@@ -891,6 +892,7 @@ class Runtime:
         self._tick_count += 1
         env = self.env
         self._swap_policy()
+        self._policy_target = None  # set again below only on a tick the policy drives
         if self._hold_branch(now):
             return
 
@@ -940,6 +942,9 @@ class Runtime:
                 self.ik.reset(q_measured)
             q_wanted, grippers = policy_targets(self.policy, env, self.ik)
             self._policy_grip = grippers.copy()
+            # What the policy asked for, before the safety filter: FK of its joint targets for both action kinds
+            # (for an ee policy that is after the IK), shown to the operator as a sphere per arm.
+            self._policy_target = self.safety.tcp_poses(q_wanted)[:, :3]
             self._grip_latch = [None] * n_arms
         else:
             for a in self.arms:
@@ -1349,6 +1354,9 @@ class Runtime:
                 "error": self._policy_error,
                 "policy_s": round(self._policy_steps * self.dt, 1),
                 "safety_rad": round(self._safety_rad, 3),
+                "target": None
+                if self._policy_target is None
+                else {a: p.round(4).tolist() for a, p in zip(arms, self._policy_target)},
             },
             "review": self._review_summary(),
             "edit": None
