@@ -219,6 +219,7 @@ const link: Link = new Link("/ws/xr", {
     if (sceneChanged && mj.desc?.version !== s.scene_version) void loadScene();
     mj.setPlacement(s.placement);
     mj.setOutOfReach(s.out_of_reach);
+    mj.setPolicyTarget(s.control.target);
     if (!s.ghost) mj.hideGhost();
     applyHandColors(s);
     updateGuide(s);

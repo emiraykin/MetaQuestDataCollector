@@ -282,6 +282,7 @@ button.tag { cursor: pointer; }
 .policy-live { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 12px; color: var(--dim); }
 .policy-live b { color: var(--text); font-variant-numeric: tabular-nums; }
 .policy-live b.acc { color: var(--accent); }
+.policy-target { margin-top: 10px; font-size: 12px; color: var(--dim); }
 .scene-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 .scene-row input { width: 64px; padding: 4px 8px; border-radius: 9px; }
 .policy-ctl .hint { font-size: 12px; }

@@ -14,6 +14,7 @@ type Tab = "record" | "episodes" | "policy" | "scene" | "data";
 const TABS: Tab[] = ["record", "episodes", "policy", "scene", "data"];
 const TAB_KEY = "xrc.dash.tab";
 const DATASET_KEY = "xrc.dash.dataset";
+const TARGET_KEY = "xrc.dash.policyTarget";
 
 function savedTab(): Tab {
   try {
@@ -35,6 +36,7 @@ export function App() {
   const [cameras, setCameras] = useState<string[]>([]);
   const [datasets, setDatasets] = useState<DatasetRow[]>([]);
   const [dataset, setDataset] = useState<string>(() => { try { return localStorage.getItem(DATASET_KEY) ?? ""; } catch { return ""; } });
+  const [showTarget, setShowTarget] = useState<boolean>(() => { try { return localStorage.getItem(TARGET_KEY) !== "0"; } catch { return true; } });
   const viewer = useRef<ViewerHandle | null>(null);
   const link = useRef<Link | null>(null);
   const statusRef = useRef<Status | null>(null);
@@ -53,6 +55,12 @@ export function App() {
     setDataset(name);
     try { localStorage.setItem(DATASET_KEY, name); } catch { /* private window */ }
   }, []);
+
+  const pickShowTarget = useCallback((on: boolean) => {
+    setShowTarget(on);
+    try { localStorage.setItem(TARGET_KEY, on ? "1" : "0"); } catch { /* private window */ }
+  }, []);
+  useEffect(() => { viewer.current?.showPolicyTarget(showTarget); }, [showTarget]);
 
   const toast = useCallback((text: string, kind = "info") => {
     const id = Math.random();
@@ -209,7 +217,7 @@ export function App() {
             </>
           ) : tab === "policy" ? (
             <>
-              <PolicyControl status={status} cmd={cmd} />
+              <PolicyControl status={status} cmd={cmd} showTarget={showTarget} setShowTarget={pickShowTarget} />
               <RecorderCard status={status} online={online} cmd={cmd} />
               <GoalCard task={task} status={status} />
             </>

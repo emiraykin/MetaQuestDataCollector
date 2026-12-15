@@ -26,6 +26,8 @@ export interface ViewerHandle {
   push: (f: PoseFrame) => void;
   reload: () => void;
   status: (s: Status) => void;
+  /** Show the policy's TCP target spheres (status.control.target); off hides them at once. */
+  showPolicyTarget: (on: boolean) => void;
   setEditor: (e: ViewerEditor | null) => void;
 }
 
@@ -150,10 +152,12 @@ export function Viewer3D({ handle }: { handle: React.MutableRefObject<ViewerHand
     renderer.domElement.addEventListener("pointerup", onUp);
     addEventListener("keydown", onKey);
 
+    let targetOn = true;
     handle.current = {
       push: (f) => { if (!f.ghost) mj.pushFrame(f, performance.now()); },
       reload: () => { void mj.load().then(applyEditor); },
-      status: (s) => mj.setOutOfReach(s.out_of_reach),
+      status: (s) => { mj.setOutOfReach(s.out_of_reach); mj.setPolicyTarget(targetOn ? s.control.target : null); },
+      showPolicyTarget: (on) => { targetOn = on; if (!on) mj.setPolicyTarget(null); },
       setEditor: (e) => { editor = e; applyEditor(); },
     };
 

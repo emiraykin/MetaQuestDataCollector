@@ -262,10 +262,14 @@ def test_an_ee_policy_drives_through_the_ik_and_takeover_does_not_jump(rt):
     rt.policy.x0[:, 2] += 0.05                         # the policy asks for 5 cm up: the IK follows
     ticks(rt, 75, controllers())
     assert np.linalg.norm(rt.env.tcp_poses()[:, :3] - rt.policy.x0[:, :3], axis=1).max() < 0.01
+    target = rt.status()["control"]["target"]          # FK of its (IK-solved) targets, shown to the operator
+    assert list(target) == list(rt.arms)
+    assert np.linalg.norm(np.array(list(target.values())) - rt.policy.x0[:, :3], axis=1).max() < 0.005
     tcp = rt.env.tcp_poses()[:, :3].copy()
     ticks(rt, 3, controllers(squeeze_left=1.0))         # Grip: the operator takes over
     ticks(rt, 20, controllers())
     assert rt._driver == "operator"
+    assert rt.status()["control"]["target"] is None
     assert np.linalg.norm(rt.env.tcp_poses()[:, :3] - tcp, axis=1).max() < 0.01
     with pytest.raises(LayoutMismatch):                # ee names for another arm set are refused
         class WrongEE(HoldRunner):
