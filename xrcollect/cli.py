@@ -439,8 +439,8 @@ def export(
         False, help="Allow episodes from different task versions in one dataset"
     ),
     fps: Optional[int] = typer.Option(
-        None,
-        help="Dataset frame rate (default: the recording's). Must divide it: "
+        10,
+        help="Dataset frame rate. Must divide it: "
         "50 Hz takes export at 50, 25, 10, ...",
     ),
     tags: Optional[str] = typer.Option(

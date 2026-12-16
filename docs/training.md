@@ -246,7 +246,7 @@ operator drives with (`policy.policy_targets`), then the safety filter. If the t
 warns that the task version differs from the one it was trained on.
 
 ## Results
-All datasets have a control frequency of 10Hz.
+All datasets have a control frequency of 10Hz and use all three camera feeds.
 All rollouts are run for a max duration of 20s.
 Each policy is evaluated using 50 rollouts.
 
@@ -262,11 +262,13 @@ Each policy is evaluated using 50 rollouts.
 | q     | 2s | .5s | narrow | 120k | 28% |
 | q     | 2s | 1s  | narrow | 120k | 52% |
 | q     | 2s | 1.5s| narrow | 120k | 48% |
-| q     | 2s | 2s  | wide   | 80k  | % |
-| q     | 2s | 2s  | wide   | 100k | % |
-| q     | 2s | 2s  | wide   | 120k | % |
-| q     | 2s | 2s  | wide   | 140k | % |
-| q     | 2s | 2s  | wide   | 160k | % |
+|
+| q     | 2s | 2s  | wide   | 80k  | 18% |
+| q     | 2s | 2s  | wide   | 100k | 32% |
+| q     | 2s | 2s  | wide   | 120k | 36% |
+| q     | 2s | 2s  | wide   | 140k | 32% |
+| q     | 2s | 2s  | wide   | 160k | 26% |
+|
 | ee    | 2s | 2s  | wide   | 100k | 38% |
 | ee    | 2s | 2s  | wide   | 120k | 44% |
 | ee    | 2s | 2s  | wide   | 140k | 52% |
@@ -275,6 +277,7 @@ Each policy is evaluated using 50 rollouts.
 | ee    | 2s | .2s | wide   | 140k |  8% |
 | ee    | 2s | .5s | wide   | 140k | 36% |
 | ee    | 2s | 1s  | wide   | 140k | 54% |
+|
 | q+vel | 2s | 2s  | wide   | 100k | 22% |
 | q+vel | 2s | 2s  | wide   | 120k | 14% |
 | q+vel | 2s | 2s  | wide   | 140k | 20% |
@@ -284,10 +287,27 @@ Each policy is evaluated using 50 rollouts.
 | q+vel | 2s | .2s | wide   | 200k |  0% |
 | q+vel | 2s | .5s | wide   | 200k | 18% |
 | q+vel | 2s | 1s  | wide   | 200k | 32% |
+|
 | q     | 2s | 2s  | expert | 60k  | 12% |
 | q     | 2s | 2s  | expert | 80k  | 12% |
 | q     | 2s | 2s  | expert | 100k | 10% |
 | q     | 2s | 2s  | expert | 120k | 12% |
+
+## Reduced Observation Space
+All datasets have a control frequency of 10Hz and use the left and wrist cameras
+only.
+All rollouts are run for a max duration of 20s.
+Each policy is evaluated using 50 rollouts.
+
+| Space | Infer | Execute | Dataset | Checkpoint | Success |
+| --- | --- | --- | --- | --- | --- |
+| ee    | 1s | 1s  | narrow | 40k  | 60% |
+| ee    | 1s | 1s  | narrow | 60k  | 64% |
+| ee    | 1s | 1s  | narrow | 80k  | 74% |
+| ee    | 1s | 1s  | narrow | 100k | 74% |
+| ee    | 1s | 1s  | narrow | 120k | 68% |
+| ee    | 1s | 1s  | narrow | 140k | 68% |
+| ee    | 1s | 1s  | narrow | 160k | 74% |
 
 
 
