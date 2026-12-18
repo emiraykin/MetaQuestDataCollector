@@ -262,13 +262,13 @@ Each policy is evaluated using 50 rollouts.
 | q     | 2s | .5s | narrow | 120k | 28% |
 | q     | 2s | 1s  | narrow | 120k | 52% |
 | q     | 2s | 1.5s| narrow | 120k | 48% |
-|
+|       |    |     |        |      |     |
 | q     | 2s | 2s  | wide   | 80k  | 18% |
 | q     | 2s | 2s  | wide   | 100k | 32% |
 | q     | 2s | 2s  | wide   | 120k | 36% |
 | q     | 2s | 2s  | wide   | 140k | 32% |
 | q     | 2s | 2s  | wide   | 160k | 26% |
-|
+|       |    |     |        |      |     |
 | ee    | 2s | 2s  | wide   | 100k | 38% |
 | ee    | 2s | 2s  | wide   | 120k | 44% |
 | ee    | 2s | 2s  | wide   | 140k | 52% |
@@ -277,7 +277,7 @@ Each policy is evaluated using 50 rollouts.
 | ee    | 2s | .2s | wide   | 140k |  8% |
 | ee    | 2s | .5s | wide   | 140k | 36% |
 | ee    | 2s | 1s  | wide   | 140k | 54% |
-|
+|       |    |     |        |      |     |
 | q+vel | 2s | 2s  | wide   | 100k | 22% |
 | q+vel | 2s | 2s  | wide   | 120k | 14% |
 | q+vel | 2s | 2s  | wide   | 140k | 20% |
@@ -287,7 +287,7 @@ Each policy is evaluated using 50 rollouts.
 | q+vel | 2s | .2s | wide   | 200k |  0% |
 | q+vel | 2s | .5s | wide   | 200k | 18% |
 | q+vel | 2s | 1s  | wide   | 200k | 32% |
-|
+|       |    |     |        |      |     |
 | q     | 2s | 2s  | expert | 60k  | 12% |
 | q     | 2s | 2s  | expert | 80k  | 12% |
 | q     | 2s | 2s  | expert | 100k | 10% |
@@ -309,6 +309,29 @@ Each policy is evaluated using 50 rollouts.
 | ee    | 1s | 1s  | narrow | 140k | 68% |
 | ee    | 1s | 1s  | narrow | 160k | 74% |
 
+Same setup but with left and right camera instead of wrist.
+| Space | Infer | Execute | Dataset | Checkpoint | Success |
+| --- | --- | --- | --- | --- | --- |
+| ee    | 1s | 1s  | narrow | 40k  | 36% |
+| ee    | 1s | 1s  | narrow | 60k  | 34% |
+| ee    | 1s | 1s  | narrow | 80k  | 36% |
+| ee    | 1s | 1s  | narrow | 100k | 56% |
+| ee    | 1s | 1s  | narrow | 120k | 58% |
+| ee    | 1s | 1s  | narrow | 140k | 60% |
+
+Baseline: with all three cameras, everything else remains the same.
+| Space | Infer | Execute | Dataset | Checkpoint | Success |
+| --- | --- | --- | --- | --- | --- |
+| ee    | 1s | 1s  | narrow | 40k  | 58% |
+| ee    | 1s | 1s  | narrow | 60k  | 46% |
+| ee    | 1s | 1s  | narrow | 80k  | 56% |
+| ee    | 1s | 1s  | narrow | 100k | 62% |
+| ee    | 1s | 1s  | narrow | 120k | 74% |
+| ee    | 1s | 1s  | narrow | 140k | 64% |
+| ee    | 1s | 1s  | narrow | 160k | 68% |
+
+### Conclusion
+Wrist camera is important, but one side camera seems to be sufficient.
 
 
 ## Drive with it in VR
