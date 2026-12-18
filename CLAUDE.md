@@ -24,9 +24,10 @@ a relative path).
 ## Commands
 
 ```bash
-./scripts/install.sh [--lerobot] [--mesh] [--e2e] [--all] [--yes]   # all setup below in one go, no sudo, re-runnable
+./scripts/install.sh [--lerobot] [--torch cu126|cpu] [--mesh] [--e2e] [--all] [--yes]   # all setup below, no sudo, re-runnable
 ./scripts/fetch_assets.sh               # Franka model from mujoco_menagerie -> assets/third_party/ (gitignored)
-uv sync                                 # extras: --extra lerobot (LeRobot export, brings torch), --extra mesh (import-mesh)
+uv sync                                 # extras: --extra lerobot (LeRobot export, brings torch), --extra mesh (import-mesh),
+                                        # at most one of --extra cu126 (older GPUs) / --extra cpu: torch build (default: PyPI)
 (cd web && npm ci && npm run build)     # the server serves web/dist: rebuild after every web change
 uv run xrc doctor                       # environment checklist (assets, EGL, web build, protocol drift, adb)
 
@@ -166,8 +167,10 @@ filter → physics → recorder) → binary pose frames back to the headset + JS
   versions unless `allow_mixed`, flags constant channels. Exporters are plugins registered in `EXPORTERS`; all
   LeRobot API stays in `export/lerobot.py` (export) and `policies/lerobot.py` (running a checkpoint).
 - **Policy hook** (`policy.py`): `PolicyRunner` loaded lazily from `module:Class` / `file.py:Class`; the platform
-  imports no ML library. Control modes teleop | policy | shared; while the policy drives the operator side is held
-  at the current pose so a Grip takeover never jumps. Loading happens off the sim thread.
+  imports no ML library. A runner returns joint targets or, with `layout["action"] == "ee"`, TCP poses that
+  `policy.policy_targets` turns into joint targets with the operator's `ArmIK` (runtime and `xrc rollout`). Control
+  modes teleop | policy | shared; while the policy drives the operator side is held at the current pose so a Grip
+  takeover never jumps. Loading happens off the sim thread.
 - **Gymnasium** (`gym_env.py`): `XRCollectEnv` wraps `Env` for every task (`xrcollect/<task>-v0`, registered on
   import). Action = per arm `[joint targets, gripper]` (= recorded `action/joint_pos`), optional safety filter,
   obs = `Env.observe()` + optional `images.<cam>`, reward sparse or progress, `reset(options={"state": s})`

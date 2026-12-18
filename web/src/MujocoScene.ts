@@ -92,6 +92,8 @@ export class MujocoScene {
   private guideFor: string | null = null;
   private guideMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, depthWrite: false });
   private overlays = new THREE.Group();     // region / start-region outlines on the table (editor)
+  private policyTargets = new Map<string, THREE.Mesh>();   // per arm: where the policy wants the TCP (operator-only)
+  private policyTargetGeo = new THREE.SphereGeometry(0.01, 16, 12);
   private loading: Promise<void> | null = null;
   private bodies: THREE.Object3D[] = [];
   private markers: TcpMarker[] = [];
@@ -476,6 +478,25 @@ export class MujocoScene {
     // Green within a few millimetres, so "close enough to press" is visible without reading the number.
     this.guideMat.color.set(g.dist_mm < 4 ? 0x34d399 : g.dist_mm < 15 ? 0xfbbf24 : 0xffffff);
     this.guide.visible = true;
+  }
+
+  /** A sphere per arm, in the arm's colour, at the TCP position the policy asked for this step (world frame), drawn
+   *  exactly where the status says (no smoothing). null, or an arm left out, hides it. */
+  setPolicyTarget(targets: Record<string, number[]> | null) {
+    for (const [arm, m] of this.policyTargets) m.visible = !!targets?.[arm];
+    for (const [arm, p] of Object.entries(targets ?? {})) {
+      let m = this.policyTargets.get(arm);
+      if (!m) {
+        // On top of the fingers and the object, like the TCP marker, but larger and translucent.
+        m = new THREE.Mesh(this.policyTargetGeo, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.45, depthTest: false, depthWrite: false }));
+        m.renderOrder = 11;
+        this.policyTargets.set(arm, m);
+        this.root.add(m);
+      }
+      (m.material as THREE.MeshBasicMaterial).color.set(armColorHex(this.armIndex(arm)));
+      m.position.fromArray(p);
+      m.visible = true;
+    }
   }
 
   /** Where the guide is drawn, in the scene root's frame (for a distance readout next to it). */

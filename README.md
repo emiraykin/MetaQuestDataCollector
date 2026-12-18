@@ -199,8 +199,14 @@ uv run xrc serve                    # open the headset page (below) and http://l
 5. runs `uv run xrc doctor` and, if offscreen rendering fails, prints the package to install
    (`sudo apt install libegl1 libgl1 libgles2`, or `libosmesa6` with `MUJOCO_GL=osmesa` on machines without a GPU).
 
-Options: `--lerobot` (LeRobot exporter, brings torch), `--mesh` (`xrc import-mesh`), `--e2e` (Playwright and
-Chromium for the headset-free tests), `--all`, `--yes` (no questions), `--no-doctor`.
+Options: `--lerobot` (LeRobot exporter, brings torch), `--torch cu126|cpu` (another torch build, see below),
+`--mesh` (`xrc import-mesh`), `--e2e` (Playwright and Chromium for the headset-free tests), `--all`, `--yes` (no
+questions), `--no-doctor`.
+
+torch comes from PyPI by default, built for current CUDA and recent GPUs. Older GPUs that the default build no
+longer supports (Pascal, e.g. GTX 10xx) need `--extra cu126` (CUDA 12.6 wheels). Without an NVIDIA GPU, use
+`--extra cpu` for a much smaller download. Pick at most one, and repeat it on every `uv sync`. Check with
+`uv run python -c "import torch; print(torch.__version__, torch.cuda.is_available())"`.
 
 <details>
 <summary>Manual install (what the script does)</summary>
@@ -209,6 +215,7 @@ Chromium for the headset-free tests), `--all`, `--yes` (no questions), `--no-doc
 ./scripts/fetch_assets.sh           # Franka model from mujoco_menagerie -> assets/third_party/
 uv sync                             # add --extra lerobot for the LeRobot exporter + viewer (brings torch)
                                     # add --extra train for `lerobot-train` (training a policy on an export)
+                                    # add --extra cu126 (older GPUs) or --extra cpu: which torch build
                                     # add --extra mesh for `xrc import-mesh`
                                     # name every extra you want each time: uv sync drops the others
 (cd web && npm ci && npm run build) # needs Node 20.19+ / 22.12+; the server serves web/dist
@@ -604,8 +611,8 @@ The dataset upload includes `xrcollect_manifest.json`, which the runner needs. D
 
 ## Driving with a policy
 
-A policy runner is any class with `reset(env)` and `act(env) -> (joint targets, grippers)`; see
-`xrcollect/policy.py`. xrcollect imports no ML library itself; the bundled `LeRobotRunner`
+A policy runner is any class with `reset(env)` and `act(env) -> (joint targets, grippers)`, or TCP poses instead of
+joint targets for a policy trained on `--action ee` (the platform solves the IK); see `xrcollect/policy.py`. xrcollect imports no ML library itself; the bundled `LeRobotRunner`
 (`xrcollect/policies/lerobot.py`) imports LeRobot only when it's loaded, and runs a LeRobot checkpoint with the
 inputs its export was built with. Load a runner at start-up, or from the Policy tab (ref plus JSON args):
 

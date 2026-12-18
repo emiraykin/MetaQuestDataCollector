@@ -10,8 +10,8 @@ import pytest
 from xrcollect.audit import (AUDIT_VERSION, annotation_segments, audit_arrays, audit_dir, dataset_health, kept_spans,
                              load_curation, select, true_runs, update_curation, verdict, why_not)
 from xrcollect.config import CurateConfig
-from xrcollect.export.base import (MANIFEST, FeatureLayout, MixedVersions, constant_channels, ee9, read_manifest,
-                                   run_export)
+from xrcollect.export.base import (MANIFEST, FeatureLayout, MixedVersions, constant_channels, ee9, pose7,
+                                   read_manifest, run_export, split_ee_action)
 
 FPS = 50
 META = {"stage_names": ["a", "b"], "arms": ["l", "r"], "objects": ["red", "blue"]}
@@ -235,3 +235,19 @@ def test_ee9_is_continuous_across_the_quaternion_sign():
     q = np.array([0.02, 1.0, 0.0, 0.0])
     q /= np.linalg.norm(q)
     assert np.allclose(ee9(np.r_[1, 2, 3, q]), ee9(np.r_[1, 2, 3, -q])) and ee9(np.r_[1, 2, 3, q]).shape == (9,)
+
+
+def test_pose7_inverts_ee9_and_ee_actions_split_back_into_poses():
+    rng = np.random.default_rng(0)
+    quats = rng.normal(size=(50, 4))
+    quats[0] = [0.0, 1.0, 0.0, 0.0]                  # gripper pointing down: w = 0
+    quats /= np.linalg.norm(quats, axis=1, keepdims=True)
+    poses = np.concatenate([rng.normal(size=(50, 3)), quats], 1)
+    back = pose7(ee9(poses))
+    assert back.shape == (50, 7) and np.allclose(back[:, :3], poses[:, :3])
+    assert np.allclose(np.abs(np.sum(back[:, 3:] * quats, 1)), 1.0)   # same rotation, either sign
+    noisy = ee9(poses[1]) + np.r_[0, 0, 0, 0.05 * rng.normal(size=6)]   # a policy's not-orthonormal 6D
+    assert np.isclose(np.linalg.norm(pose7(noisy)[3:]), 1.0)
+    action = np.concatenate([ee9(poses[:2]).ravel(), [0.2, 0.9]])   # the ee export layout: 9 per arm, grippers
+    p, g = split_ee_action(action, 2)
+    assert np.allclose(np.abs(np.sum(p[:, 3:] * quats[:2], 1)), 1.0) and np.allclose(g, [0.2, 0.9])

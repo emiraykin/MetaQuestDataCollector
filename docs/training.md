@@ -11,16 +11,17 @@ data/episodes/*.hdf5 --xrc export--> data/exports/<set> --lerobot-train--> outpu
                                           (success rate, headless)                       (VR, shared control)
 ```
 
-## 1. Install
+## Install
 
 ```bash
 uv sync --extra lerobot --extra train    # LeRobot + torch; name every extra you want on each uv sync
+                                         # + --extra cu126 on older GPUs (GTX 10xx), --extra cpu without one
 ```
 
 `lerobot` is enough to export and to run a checkpoint (`xrc rollout`, `xrc serve --policy`). `train` adds what
 `lerobot-train` needs.
 
-## 2. Export
+## Export
 
 ```bash
 uv run xrc export cups_v2_25fps --exporter lerobot --cameras left,right,cam_wrist --fps 25
@@ -33,7 +34,7 @@ uv run xrc export cups_v2_25fps --exporter lerobot --cameras left,right,cam_wris
 - **Manifest:** `xrcollect_manifest.json` in the export holds the feature layout (state channels, cameras, image
   size, fps). The runner in step 5 reads it back, so the policy sees the same inputs at run time.
 
-## 3. Train
+## Train
 
 ```bash
 uv run lerobot-train \
@@ -81,7 +82,7 @@ makes by driving itself into states it hasn't seen. Use it to spot overfitting: 
 `eval_loss` usually flattens after 10–20k steps while closed-loop success can keep changing, so test each
 checkpoint in sim (next step).
 
-## 4. Evaluate in sim: `xrc rollout`
+## Evaluate in sim: `xrc rollout`
 
 ```bash
 uv run xrc rollout xrcollect.policies.lerobot:LeRobotRunner \
@@ -134,6 +135,17 @@ entry, when the next image is taken, `CALCULATING` (yellow in videos) while a de
 `APPLIED` (green) when a new chunk takes over. Any runner can supply these rows through an optional
 `overlay() -> [(label, text, kind)]` method.
 | `--no-safety` | skip the safety filter |
+
+The LeRobot runner takes `n_action_steps` (actions executed per prediction) and, for ACT,
+`temporal_ensemble_coeff`. With a coefficient (0.01 as in the ACT paper), the policy predicts a chunk every
+frame and executes the weighted mean of every chunk that covers that frame; this implies `n_action_steps=1` and
+needs no retraining. Use it instead of a small `n_action_steps` when you want the policy to re-plan often:
+consecutive chunks tend to disagree where they meet, so re-planning every few frames without averaging makes
+the arm dither. On `cups_wide_ee_10hz` at 140k (chunk 20 at 10 fps), going from `n_action_steps=20` to 2 dropped
+success from about 50% to 8%, and the commanded motion reversed direction on half of the 10 Hz steps.
+
+`scripts/rollout.sh <run> <checkpoint> <n_action_steps> [coeff]` writes each setting to its own folder,
+`outputs/eval/<run>/<checkpoint>/n<steps>/` or `.../te<coeff>/` (`results.json`, `episodes/`, `videos/`).
 
 To compare checkpoints:
 
@@ -239,11 +251,102 @@ the same seed can end differently from run to run.
 | `temporal_ensemble_coeff` | ACT only: predict every step and execute the weighted average of all chunks that cover it (0.01 in the ACT paper). Sets `n_action_steps=1`. Slower: one full inference per frame. |
 | `ensemble_gripper` | `false` leaves the gripper out of the average and takes it from the newest chunk, so an open/close switch stays a single step (default `true`). |
 
-The runner works with any LeRobot policy type that `select_action` drives (ACT, Diffusion, ...). It needs
-joint-space actions (`--action joint`, the export default). If the task was edited after the export, it warns
-that the task version differs from the one it was trained on.
+The runner works with any LeRobot policy type that `select_action` drives (ACT, Diffusion, ...), and with both
+action layouts of an export: joint targets (`--action joint`, the default) or TCP poses (`--action ee`: per arm
+`[x y z, 6D rotation]` in the world frame, then the grippers). Predicted TCP poses go through the same IK the
+operator drives with (`policy.policy_targets`), then the safety filter. If the task was edited after the export, it
+warns that the task version differs from the one it was trained on.
 
-## 5. Drive with it in VR
+## Results
+All datasets have a control frequency of 10Hz and use all three camera feeds.
+All rollouts are run for a max duration of 20s.
+Each policy is evaluated using 50 rollouts.
+
+| Space | Infer | Execute | Dataset | Checkpoint | Success |
+| --- | --- | --- | --- | --- | --- |
+| q     | 2s | 2s  | narrow | 80k  | 40% |
+| q     | 2s | 2s  | narrow | 100k | 44% |
+| q     | 2s | 2s  | narrow | 120k | 54% |
+| q     | 2s | 2s  | narrow | 140k | 38% |
+| q     | 2s | 2s  | narrow | 160k | 48% |
+| q     | 2s | 2s  | narrow | 180k | 48% |
+| q     | 2s | 2s  | narrow | 200k | 44% |
+| q     | 2s | .5s | narrow | 120k | 28% |
+| q     | 2s | 1s  | narrow | 120k | 52% |
+| q     | 2s | 1.5s| narrow | 120k | 48% |
+|       |    |     |        |      |     |
+| q     | 2s | 2s  | wide   | 80k  | 18% |
+| q     | 2s | 2s  | wide   | 100k | 32% |
+| q     | 2s | 2s  | wide   | 120k | 36% |
+| q     | 2s | 2s  | wide   | 140k | 32% |
+| q     | 2s | 2s  | wide   | 160k | 26% |
+|       |    |     |        |      |     |
+| ee    | 2s | 2s  | wide   | 100k | 38% |
+| ee    | 2s | 2s  | wide   | 120k | 44% |
+| ee    | 2s | 2s  | wide   | 140k | 52% |
+| ee    | 2s | 2s  | wide   | 160k | 38% |
+| ee    | 2s | 2s  | wide   | 180k | 38% |
+| ee    | 2s | .2s | wide   | 140k |  8% |
+| ee    | 2s | .5s | wide   | 140k | 36% |
+| ee    | 2s | 1s  | wide   | 140k | 54% |
+|       |    |     |        |      |     |
+| q+vel | 2s | 2s  | wide   | 100k | 22% |
+| q+vel | 2s | 2s  | wide   | 120k | 14% |
+| q+vel | 2s | 2s  | wide   | 140k | 20% |
+| q+vel | 2s | 2s  | wide   | 160k | 16% |
+| q+vel | 2s | 2s  | wide   | 180k | 14% |
+| q+vel | 2s | 2s  | wide   | 200k | 24% |
+| q+vel | 2s | .2s | wide   | 200k |  0% |
+| q+vel | 2s | .5s | wide   | 200k | 18% |
+| q+vel | 2s | 1s  | wide   | 200k | 32% |
+|       |    |     |        |      |     |
+| q     | 2s | 2s  | expert | 60k  | 12% |
+| q     | 2s | 2s  | expert | 80k  | 12% |
+| q     | 2s | 2s  | expert | 100k | 10% |
+| q     | 2s | 2s  | expert | 120k | 12% |
+
+## Reduced Observation Space
+All datasets have a control frequency of 10Hz and use the left and wrist cameras
+only.
+All rollouts are run for a max duration of 20s.
+Each policy is evaluated using 50 rollouts.
+
+| Space | Infer | Execute | Dataset | Checkpoint | Success |
+| --- | --- | --- | --- | --- | --- |
+| ee    | 1s | 1s  | narrow | 40k  | 60% |
+| ee    | 1s | 1s  | narrow | 60k  | 64% |
+| ee    | 1s | 1s  | narrow | 80k  | 74% |
+| ee    | 1s | 1s  | narrow | 100k | 74% |
+| ee    | 1s | 1s  | narrow | 120k | 68% |
+| ee    | 1s | 1s  | narrow | 140k | 68% |
+| ee    | 1s | 1s  | narrow | 160k | 74% |
+
+Same setup but with left and right camera instead of wrist.
+| Space | Infer | Execute | Dataset | Checkpoint | Success |
+| --- | --- | --- | --- | --- | --- |
+| ee    | 1s | 1s  | narrow | 40k  | 36% |
+| ee    | 1s | 1s  | narrow | 60k  | 34% |
+| ee    | 1s | 1s  | narrow | 80k  | 36% |
+| ee    | 1s | 1s  | narrow | 100k | 56% |
+| ee    | 1s | 1s  | narrow | 120k | 58% |
+| ee    | 1s | 1s  | narrow | 140k | 60% |
+
+Baseline: with all three cameras, everything else remains the same.
+| Space | Infer | Execute | Dataset | Checkpoint | Success |
+| --- | --- | --- | --- | --- | --- |
+| ee    | 1s | 1s  | narrow | 40k  | 58% |
+| ee    | 1s | 1s  | narrow | 60k  | 46% |
+| ee    | 1s | 1s  | narrow | 80k  | 56% |
+| ee    | 1s | 1s  | narrow | 100k | 62% |
+| ee    | 1s | 1s  | narrow | 120k | 74% |
+| ee    | 1s | 1s  | narrow | 140k | 64% |
+| ee    | 1s | 1s  | narrow | 160k | 68% |
+
+### Conclusion
+Wrist camera is important, but one side camera seems to be sufficient.
+
+
+## Drive with it in VR
 
 ```bash
 uv run xrc serve --policy xrcollect.policies.lerobot:LeRobotRunner \
@@ -256,7 +359,7 @@ Or load it from the dashboard's Policy tab: ref `xrcollect.policies.lerobot:LeRo
 policy drives until you press Grip. The steps you drive are recorded as operator steps, and the next export keeps
 only those, so your corrections become new training data (DAgger).
 
-## 6. Share on the Hugging Face Hub
+## Share on the Hugging Face Hub
 
 Log in once with a token that has write access (huggingface.co/settings/tokens), or through the browser:
 
@@ -304,4 +407,5 @@ checkpoint above it was about 0.03 std per joint.
 ## Writing your own runner
 
 Any class with `reset(env)` and `act(env) -> (joint targets, grippers 0..1)` works with both `xrc rollout` and
-`xrc serve --policy`. See `xrcollect/policy.py` for the protocol and `xrcollect/policies/lerobot.py` as an example.
+`xrc serve --policy`. With `layout = {"action": "ee", ...}`, `act` returns TCP poses `(n_arms, 7)` `[x y z qw qx qy
+qz]` instead, and the platform solves the IK. See `xrcollect/policy.py` for the protocol and `xrcollect/policies/lerobot.py` as an example.

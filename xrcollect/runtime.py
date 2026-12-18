@@ -30,10 +30,18 @@ from xrcollect.config import Config
 from xrcollect.env import CONTACT_KINDS, Env, env_from_episode
 from xrcollect.frames import mat_to_quat_wxyz, quat_wxyz_to_mat
 from xrcollect.ik import ArmIK
-from xrcollect.policy import load_policy
+from xrcollect.policy import env_info, load_policy, policy_targets
 from xrcollect.protocol import InputFrame, pack_pose_frame, pose_flags
-from xrcollect.recorder import (SOURCE_OPERATOR, SOURCE_POLICY, Recorder, RecState, control_step, read_episode,
-                                snapshot, teleop_fields)
+from xrcollect.recorder import (
+    SOURCE_OPERATOR,
+    SOURCE_POLICY,
+    Recorder,
+    RecState,
+    control_step,
+    read_episode,
+    snapshot,
+    teleop_fields,
+)
 from xrcollect.safety import SafetyFilter
 from xrcollect.scene.constants import STATE_SPEC, quat_yaw, yaw_quat
 from xrcollect.scene.export import body_poses, export_scene
@@ -43,18 +51,31 @@ from xrcollect.teleop import Teleop, command_table
 
 log = logging.getLogger(__name__)
 
-STATUS_EVERY = 5          # ticks (10 Hz at 50 Hz control)
-PREVIEW_EVERY = 6         # ticks (~8 Hz)
+STATUS_EVERY = 5  # ticks (10 Hz at 50 Hz control)
+PREVIEW_EVERY = 6  # ticks (~8 Hz)
 GHOST_EVERY = 2
 PREVIEW_SIZE = (224, 224)
-DART_TAU_S = 0.5          # DART drift correlation time: slow drifts the operator sees and corrects
-DART_SMOOTH_S = 0.2       # ... low-passed once more, so the arm drifts instead of trembling
-GRIP_CATCH = 0.15         # a latched gripper follows its Trigger again once the Trigger is this close to it
-CONTROL_MODES = ("teleop", "policy", "shared")  # shared: the policy drives until the operator takes control
+DART_TAU_S = 0.5  # DART drift correlation time: slow drifts the operator sees and corrects
+DART_SMOOTH_S = 0.2  # ... low-passed once more, so the arm drifts instead of trembling
+GRIP_CATCH = (
+    0.15  # a latched gripper follows its Trigger again once the Trigger is this close to it
+)
+CONTROL_MODES = (
+    "teleop",
+    "policy",
+    "shared",
+)  # shared: the policy drives until the operator takes control
 REPLAY_SPEED_RANGE = (0.1, 8.0)
 # Task event -> cue, unless the task's `events` table says otherwise.
-DEFAULT_EVENT_CUES = {"grasp": "grasp", "release": "release", "snap_on": "click", "snap_off": "unclick",
-                      "stage_reached": "placed", "stage_lost": "lost", "success": "complete"}
+DEFAULT_EVENT_CUES = {
+    "grasp": "grasp",
+    "release": "release",
+    "snap_on": "click",
+    "snap_off": "unclick",
+    "stage_reached": "placed",
+    "stage_lost": "lost",
+    "success": "complete",
+}
 
 
 def _ms() -> float:
@@ -92,11 +113,11 @@ class Runtime:
         self._policy_ref: str | None = None
         self._policy_lock = threading.Lock()
         self._policy_loading: str | None = None
-        self._policy_ready: tuple | None = None   # (runner | None, ref, error)
+        self._policy_ready: tuple | None = None  # (runner | None, ref, error)
         self._policy_error: str | None = None
         self._replay: dict | None = None
         self._replay_speed, self._replay_loop = 1.0, False
-        self._live_env: Env | None = None          # the task's scene while another episode's scene is shown
+        self._live_env: Env | None = None  # the task's scene while another episode's scene is shown
         self._ghost: dict | None = None
         self._edit: dict | None = None
         self._placement = None
@@ -111,8 +132,10 @@ class Runtime:
             except Exception:  # noqa: BLE001
                 log.exception("could not load policy %s; using teleop", cfg.control.policy)
         elif cfg.control.mode != "teleop":
-            log.warning("control.mode %s needs a policy (xrc serve --policy module:Class); using teleop",
-                        cfg.control.mode)
+            log.warning(
+                "control.mode %s needs a policy (xrc serve --policy module:Class); using teleop",
+                cfg.control.mode,
+            )
 
     # -- (re)building the world --------------------------------------------------------------------
     def _build(self, bundle, env: Env | None = None) -> None:
@@ -124,7 +147,9 @@ class Runtime:
         emb = bundle.embodiment
         self.ik = ArmIK(bundle, self.env.adapter, self.cfg.ik, self.dt)
         self.safety = SafetyFilter(bundle, self.env.adapter, self.cfg.ik, self.cfg.safety, self.dt)
-        self.teleop = Teleop(self.cfg.teleop, self.arms, emb.get("workspace"), float(emb.get("operator_x", -0.5)))
+        self.teleop = Teleop(
+            self.cfg.teleop, self.arms, emb.get("workspace"), float(emb.get("operator_x", -0.5))
+        )
         if self._placement is not None:  # keep where the operator put the table in the room
             self.teleop.placement = self._placement
         self._placement = self.placement = self.teleop.placement
@@ -133,12 +158,17 @@ class Runtime:
         self.recorder.fps = self.env.control_hz
         self._export_scene()
         n = len(self.env.b.qadr)
-        self._dart = np.zeros(n)       # current DART offset on the executed joint targets (rad)
-        self._dart_ou = np.zeros(n)    # ... before smoothing
+        self._dart = np.zeros(n)  # current DART offset on the executed joint targets (rad)
+        self._dart_ou = np.zeros(n)  # ... before smoothing
         # The smoothing shrinks the drift; scaled so its std is still record.action_noise.
         self._dart_gain = self.cfg.record.action_noise * np.sqrt(1 + DART_SMOOTH_S / DART_TAU_S)
         self._event_cues = self._cue_table(bundle.task.get("events", []))
-        self._warn = {"arm_collision": False, "table_collision": False, "ik_saturated": False, "blocked": False}
+        self._warn = {
+            "arm_collision": False,
+            "table_collision": False,
+            "ik_saturated": False,
+            "blocked": False,
+        }
         self._reach = {a: False for a in self.arms}
         self._engaged = {a: False for a in self.arms}
         self._hand_of: dict[str, str | None] = {a: None for a in self.arms}
@@ -151,6 +181,7 @@ class Runtime:
         self._driver = "operator"
         self._safety_rad = 0.0
         self._policy_steps = 0
+        self._policy_target: np.ndarray | None = None  # (n_arms, 3) TCP of the policy's unfiltered targets
         self._branch: dict | None = None
         self._success = False
         self._reset_scene()
@@ -170,7 +201,10 @@ class Runtime:
     @staticmethod
     def _cue_table(events: list[dict]) -> list[dict]:
         listed = {e["on"] for e in events}
-        return [*events, *({"on": k, "cue": v} for k, v in DEFAULT_EVENT_CUES.items() if k not in listed)]
+        return [
+            *events,
+            *({"on": k, "cue": v} for k, v in DEFAULT_EVENT_CUES.items() if k not in listed),
+        ]
 
     def _reload(self, task: str | None = None) -> bool:
         """Hot reload: rebuild the scene from the task files, tell the clients, reset. Refused while a take is
@@ -194,12 +228,21 @@ class Runtime:
         self._drop_policy_if_mismatch(env)
         self._build(bundle, env)
         self._edit = {"moved": {}} if edit else None
-        self._emit({"type": "scene_changed", "version": self._scene_version, "task": bundle.name,
-                    "task_version": bundle.version})
+        self._emit(
+            {
+                "type": "scene_changed",
+                "version": self._scene_version,
+                "task": bundle.name,
+                "task_version": bundle.version,
+            }
+        )
         return True
 
     def _drop_policy_if_mismatch(self, env: Env) -> None:
-        if self.policy is not None and env.adapter.action_layout() != self.env.adapter.action_layout():
+        """A scene switch with other arms or joints: the loaded policy can't drive it."""
+        if self.policy is not None and any(
+            env_info(env)[k] != env_info(self.env)[k] for k in ("action_names", "ee_action_names")
+        ):
             self._drop_policy()
             self.control_mode = "teleop"
 
@@ -330,13 +373,28 @@ class Runtime:
         if cue.haptic:
             intensity, ms, repeat, gap = (*cue.haptic, 1, 0)[:4]
             for a in self.arms if arm is None else (arm,):
-                self._emit({"type": "haptic", "arm": a, "hand": self._hand_of.get(a), "intensity": float(intensity),
-                            "ms": int(ms), "repeat": int(repeat), "gap_ms": int(gap)})
+                self._emit(
+                    {
+                        "type": "haptic",
+                        "arm": a,
+                        "hand": self._hand_of.get(a),
+                        "intensity": float(intensity),
+                        "ms": int(ms),
+                        "repeat": int(repeat),
+                        "gap_ms": int(gap),
+                    }
+                )
                 if now is not None:
                     self._quiet_until[a] = now + self.cfg.feedback.quiet_s
         if cue.sound:
-            self._emit({"type": "sound", "name": cue.sound, "arm": arm,
-                        "hand": self._hand_of.get(arm) if arm else None})
+            self._emit(
+                {
+                    "type": "sound",
+                    "name": cue.sound,
+                    "arm": arm,
+                    "hand": self._hand_of.get(arm) if arm else None,
+                }
+            )
 
     def _warn_cue(self, name: str, arm: str | None, now: float) -> None:
         if now >= self._warn_sound_at.get((name, arm), 0.0):
@@ -393,7 +451,9 @@ class Runtime:
             except Exception:  # noqa: BLE001
                 log.exception("sim tick failed")
             next_t += self.dt
-            if time.perf_counter() - next_t > 0.25:  # fell far behind (a reload, a debugger): resync
+            if (
+                time.perf_counter() - next_t > 0.25
+            ):  # fell far behind (a reload, a debugger): resync
                 next_t = time.perf_counter()
 
     def _process_commands(self, now: float) -> None:
@@ -428,7 +488,9 @@ class Runtime:
             if rec.discard():
                 self._toast("Take discarded", "warn")
                 self._reset_scene()
-        elif name == "mark_corrected":   # the rest of the take is a correction (recorder.corrected_from)
+        elif (
+            name == "mark_corrected"
+        ):  # the rest of the take is a correction (recorder.corrected_from)
             if rec.mark_corrected():
                 self._toast(f"Corrected from {rec.corrected_from / rec.fps:.1f} s on", "warn")
                 self._cue("marked")
@@ -446,7 +508,10 @@ class Runtime:
             self.teleop.set_scale(float(kw.get("scale", 1.0)))
         elif name == "swap_hands":
             self.teleop.swap_hands()
-            self._toast("Hands swapped: " + ", ".join(f"{h.upper()} hand → {a}" for h, a in self.teleop.mapping.items()))
+            self._toast(
+                "Hands swapped: "
+                + ", ".join(f"{h.upper()} hand → {a}" for h, a in self.teleop.mapping.items())
+            )
         elif name == "set_mapping":
             self.teleop.set_mapping(kw.get("mapping"))
         elif name == "recenter":
@@ -455,7 +520,9 @@ class Runtime:
             if frame is not None:
                 self.placement.recenter(frame.head[:3], frame.head[3:], height=kw.get("height"))
                 self.teleop.release_all()
-        elif name == "set_table_offset":   # operator comfort: raise/lower the scene in the room (seated use)
+        elif (
+            name == "set_table_offset"
+        ):  # operator comfort: raise/lower the scene in the room (seated use)
             self.placement.y_offset = float(np.clip(kw.get("offset", 0.0), -0.6, 0.4))
             self.placement.t[1] = self.placement.y_offset
             self.teleop.release_all()
@@ -508,8 +575,14 @@ class Runtime:
             elif mode in CONTROL_MODES and mode != self.control_mode:
                 self.control_mode = mode
                 self.teleop.release_all()
-                self._toast({"teleop": "You drive", "policy": "Policy drives",
-                             "shared": "Policy drives: take over any time with Grip"}[mode], "info")
+                self._toast(
+                    {
+                        "teleop": "You drive",
+                        "policy": "Policy drives",
+                        "shared": "Policy drives: take over any time with Grip",
+                    }[mode],
+                    "info",
+                )
         elif name == "reload_scene":
             if self._reload(kw.get("task")):
                 self._toast(f"Scene reloaded: {self.bundle.name}", "success")
@@ -528,9 +601,14 @@ class Runtime:
 
     def _save(self, kw: dict) -> None:
         rec = self.recorder
-        extra = None if self._branch is None else {"branched_from": self._branch["of"],
-                                                   "branch_step": self._branch["step"]}
-        path = rec.save(self.env, self.teleop.mode, kw.get("success"), source=self.control_mode, extra=extra)
+        extra = (
+            None
+            if self._branch is None
+            else {"branched_from": self._branch["of"], "branch_step": self._branch["step"]}
+        )
+        path = rec.save(
+            self.env, self.teleop.mode, kw.get("success"), source=self.control_mode, extra=extra
+        )
         if not path:
             return
         # Labels given on the review card go to the sidecar, never into the episode file.
@@ -554,11 +632,23 @@ class Runtime:
             self._live_env = self.env
             self.env = env_from_episode(meta)
             self._export_scene()
-            self._emit({"type": "scene_changed", "version": self._scene_version, "task": meta.get("task"),
-                        "task_version": meta.get("task_version")})
+            self._emit(
+                {
+                    "type": "scene_changed",
+                    "version": self._scene_version,
+                    "task": meta.get("task"),
+                    "task_version": meta.get("task_version"),
+                }
+            )
         self._branch = None
-        self._replay = {"path": kw["path"], "states": states, "paused": bool(kw.get("paused", False)), "meta": meta,
-                        "i": int(np.clip(kw.get("i", 0), 0, len(states) - 1)), "acc": 0.0}
+        self._replay = {
+            "path": kw["path"],
+            "states": states,
+            "paused": bool(kw.get("paused", False)),
+            "meta": meta,
+            "i": int(np.clip(kw.get("i", 0), 0, len(states) - 1)),
+            "acc": 0.0,
+        }
 
     def _end_replay(self, restore: bool = True) -> None:
         self._replay = None
@@ -567,8 +657,14 @@ class Runtime:
             if restore:
                 self.env = env
                 self._export_scene()
-                self._emit({"type": "scene_changed", "version": self._scene_version, "task": self.bundle.name,
-                            "task_version": self.bundle.version})
+                self._emit(
+                    {
+                        "type": "scene_changed",
+                        "version": self._scene_version,
+                        "task": self.bundle.name,
+                        "task_version": self.bundle.version,
+                    }
+                )
                 self._reset_scene()
 
     def _start_branch(self, now: float) -> None:
@@ -578,14 +674,19 @@ class Runtime:
         if r is None or rec.state != RecState.IDLE:
             return
         if self._live_env is not None:
-            self._toast("This episode was recorded in a different scene: it can be replayed, not continued", "warn")
+            self._toast(
+                "This episode was recorded in a different scene: it can be replayed, not continued",
+                "warn",
+            )
             return
         state = np.array(r["states"][r["i"]])
         self._replay = None
         self.env.set_state(state)
         self._sync_to_scene()
         # Each gripper keeps its command at that frame (a held object stays held) until its Trigger matches it.
-        self._grip_latch = [float(g) for g in self.env.adapter.gripper_command(self.env.data, self.env.b)]
+        self._grip_latch = [
+            float(g) for g in self.env.adapter.gripper_command(self.env.data, self.env.b)
+        ]
         self._branch = {"of": r["path"], "step": int(r["i"]), "state": state, "frozen": True}
         rec.start(now)
         self._toast(f"Taking over at {r['i'] / self.env.control_hz:.1f} s: get ready…")
@@ -599,7 +700,9 @@ class Runtime:
             self.env.set_state(b["state"])
             with self._input_lock:
                 frame = self._input
-            out = self.teleop.update(frame, now, self.dt, self.recorder.state.value)  # buttons only (cancel)
+            out = self.teleop.update(
+                frame, now, self.dt, self.recorder.state.value
+            )  # buttons only (cancel)
             for cmd in out.commands:
                 self._handle(cmd, {}, now)
             if self._branch is not None and self._branch["frozen"]:
@@ -607,7 +710,9 @@ class Runtime:
             self._publish(now, None)
             return True
         b["frozen"] = False
-        if self.recorder.state == RecState.IDLE:  # countdown cancelled: a live scene at that state, no take
+        if (
+            self.recorder.state == RecState.IDLE
+        ):  # countdown cancelled: a live scene at that state, no take
             self._branch = None
         self.env.set_state(b["state"])
         self._sync_to_scene()
@@ -623,7 +728,12 @@ class Runtime:
         if meta.get("scene_hash") != self.env.scene_hash:
             self._toast("The reference take was recorded in a different scene", "warn")
             return
-        self._ghost = {"path": path, "states": data["sim/state"], "i": 0, "data": mujoco.MjData(self.env.model)}
+        self._ghost = {
+            "path": path,
+            "states": data["sim/state"],
+            "i": 0,
+            "data": mujoco.MjData(self.env.model),
+        }
         self._emit({"type": "ghost", "on": True, "path": path})
 
     def _publish_ghost(self) -> None:
@@ -632,12 +742,16 @@ class Runtime:
             return
         n = len(g["states"])
         if self.recorder.recording:
-            g["i"] = min(len(self.recorder.steps), n - 1)   # in step with the take
+            g["i"] = min(len(self.recorder.steps), n - 1)  # in step with the take
         else:
-            g["i"] = (g["i"] + GHOST_EVERY) % n             # looping preview
+            g["i"] = (g["i"] + GHOST_EVERY) % n  # looping preview
         d = g["data"]
-        mujoco.mj_setState(self.env.model, d, np.asarray(g["states"][g["i"]][:self.env.mj_state_size], float),
-                           STATE_SPEC)
+        mujoco.mj_setState(
+            self.env.model,
+            d,
+            np.asarray(g["states"][g["i"]][: self.env.mj_state_size], float),
+            STATE_SPEC,
+        )
         mujoco.mj_kinematics(self.env.model, d)
         frame = pack_pose_frame(self._ghost_seq + 1, _ms(), body_poses(d), 0, ghost=True)
         with self._out_lock:
@@ -670,8 +784,11 @@ class Runtime:
             if name in env.world.qadr:
                 r = t["regions"][sp["region"]] if isinstance(sp["region"], str) else sp["region"]
                 a = env.world.qadr[name]
-                env.data.qpos[a:a + 3] = [*r["center"], env.table_height if sp.get("z") is None else sp["z"]]
-                env.data.qpos[a + 3:a + 7] = yaw_quat(0.0)
+                env.data.qpos[a : a + 3] = [
+                    *r["center"],
+                    env.table_height if sp.get("z") is None else sp["z"],
+                ]
+                env.data.qpos[a + 3 : a + 7] = yaw_quat(0.0)
         mujoco.mj_forward(env.model, env.data)
 
     def _edit_move(self, kw: dict) -> None:
@@ -685,18 +802,24 @@ class Runtime:
         z = pos[2] if len(pos) > 2 and kw.get("free_z") else env.table_height
         yaw = float(kw.get("yaw", 0.0))
         a = env.world.qadr[name]
-        env.data.qpos[a:a + 3] = [pos[0], pos[1], z]
-        env.data.qpos[a + 3:a + 7] = yaw_quat(yaw)
+        env.data.qpos[a : a + 3] = [pos[0], pos[1], z]
+        env.data.qpos[a + 3 : a + 7] = yaw_quat(yaw)
         mujoco.mj_forward(env.model, env.data)
-        self._edit["moved"][name] = {"pos": [round(pos[0], 4), round(pos[1], 4)], "yaw_deg": round(np.rad2deg(yaw), 1),
-                                     "z": z}
+        self._edit["moved"][name] = {
+            "pos": [round(pos[0], 4), round(pos[1], 4)],
+            "yaw_deg": round(np.rad2deg(yaw), 1),
+            "z": z,
+        }
 
     def _edit_commit(self) -> None:
-        """Write the moved objects back to the task file (default pose; a start region follows) and reload."""
+        """Write the moved objects back to the task file
+        (default pose; a start region follows) and reload."""
         if self._edit is None or not self._edit["moved"]:
             return
-        ops = [{"op": "object_pose", "object": n, "pos": m["pos"], "yaw_deg": m["yaw_deg"]}
-               for n, m in self._edit["moved"].items()]
+        ops = [
+            {"op": "object_pose", "object": n, "pos": m["pos"], "yaw_deg": m["yaw_deg"]}
+            for n, m in self._edit["moved"].items()
+        ]
         self._apply_edits(ops)
 
     def _apply_edits(self, ops: list[dict]) -> None:
@@ -735,7 +858,11 @@ class Runtime:
         z = {n: float(env.data.xpos[env.world.body[n]][2]) for n in free}
         anchor = kw.get("anchor") or min(free, key=lambda n: (round(z[n], 3), free.index(n)))
         ba = env.world.body[anchor]
-        Ra, pa, yaw_a = env.data.xmat[ba].reshape(3, 3), env.data.xpos[ba], quat_yaw(env.data.xquat[ba])
+        Ra, pa, yaw_a = (
+            env.data.xmat[ba].reshape(3, 3),
+            env.data.xpos[ba],
+            quat_yaw(env.data.xquat[ba]),
+        )
         poses = {}
         for n in sorted((n for n in free if n != anchor), key=lambda n: z[n]):
             b = env.world.body[n]
@@ -747,8 +874,17 @@ class Runtime:
         if not poses:
             self._toast("No object is near the anchor: arrange the goal first", "warn")
             return
-        self._apply_edits([{"op": "capture_goal", "anchor": anchor, "poses": poses,
-                            "tol_pos": kw.get("tol_pos", 0.01), "tol_rot_deg": kw.get("tol_rot_deg", 10.0)}])
+        self._apply_edits(
+            [
+                {
+                    "op": "capture_goal",
+                    "anchor": anchor,
+                    "poses": poses,
+                    "tol_pos": kw.get("tol_pos", 0.01),
+                    "tol_rot_deg": kw.get("tol_rot_deg", 10.0),
+                }
+            ]
+        )
 
     # -- one control tick ------------------------------------------------------------------------------
     def _tick(self, now: float) -> None:
@@ -756,6 +892,7 @@ class Runtime:
         self._tick_count += 1
         env = self.env
         self._swap_policy()
+        self._policy_target = None  # set again below only on a tick the policy drives
         if self._hold_branch(now):
             return
 
@@ -798,11 +935,16 @@ class Runtime:
         driver = self._who_drives(out)
         n_arms = len(self.arms)
         if driver == "policy":
-            if self._driver != "policy":  # (re)starting: fresh from the current state
+            if self._driver != "policy":
+                # (re)starting: fresh from the current state
                 self.policy.reset(env)
-            q_wanted, grippers = self.policy.act(env)
-            q_wanted, grippers = np.asarray(q_wanted, float), np.array(grippers, float)
+                # an ee policy's targets go through the IK: start it at the arms
+                self.ik.reset(q_measured)
+            q_wanted, grippers = policy_targets(self.policy, env, self.ik)
             self._policy_grip = grippers.copy()
+            # What the policy asked for, before the safety filter: FK of its joint targets for both action kinds
+            # (for an ee policy that is after the IK), shown to the operator as a sphere per arm.
+            self._policy_target = self.safety.tcp_poses(q_wanted)[:, :3]
             self._grip_latch = [None] * n_arms
         else:
             for a in self.arms:
@@ -810,9 +952,11 @@ class Runtime:
                 self.ik.set_target(a, p, mat_to_quat_wxyz(R))
             self.ik.follow(q_measured)
             q_wanted, grippers = self.ik.solve(), np.array(out.grippers, float)
-            if self._driver == "policy":  # takeover: each gripper keeps the policy's command (a held object stays held)
+            if (
+                self._driver == "policy"
+            ):  # takeover: each gripper keeps the policy's command (a held object stays held)
                 self._grip_latch = [float(g) for g in self._policy_grip]
-            for i in range(n_arms):       # ... until that hand's trigger is brought to the same opening
+            for i in range(n_arms):  # ... until that hand's trigger is brought to the same opening
                 if self._grip_latch[i] is not None:
                     if abs(grippers[i] - self._grip_latch[i]) < GRIP_CATCH:
                         self._grip_latch[i] = None
@@ -834,15 +978,19 @@ class Runtime:
         # while recording; otherwise it decays to zero, never jumps.
         if self._dart_gain:
             a, b = self.dt / DART_TAU_S, self.dt / DART_SMOOTH_S
-            on = np.repeat([recording and driver == "operator" and out.engaged[arm] for arm in self.arms],
-                           env.b.n_joints)
-            self._dart_ou += -a * self._dart_ou + on * self._dart_gain * np.sqrt(2 * a) * \
-                self._noise.standard_normal(len(self._dart))
+            on = np.repeat(
+                [recording and driver == "operator" and out.engaged[arm] for arm in self.arms],
+                env.b.n_joints,
+            )
+            self._dart_ou += -a * self._dart_ou + on * self._dart_gain * np.sqrt(
+                2 * a
+            ) * self._noise.standard_normal(len(self._dart))
             self._dart += b * (self._dart_ou - self._dart)
         # The drift goes in before the safety filter, so it can't push a hand onto the table or the other arm;
         # the recorded action is what was executed minus the drift.
-        q_exec, self._safety_rad = self.safety.filter(q_wanted + self._dart, q_measured,
-                                                      env.data.qpos[env.b.finger_qadr])
+        q_exec, self._safety_rad = self.safety.filter(
+            q_wanted + self._dart, q_measured, env.data.qpos[env.b.finger_qadr]
+        )
         q_target = q_exec - self._dart
         ee = self.safety.tcp_poses(q_target)
         if driver == "policy":
@@ -851,11 +999,29 @@ class Runtime:
             self.teleop.sync_hold({a: self._ik_pose(a) for a in self.arms})
         self._driver = driver
         self._policy_steps += driver == "policy"
-        teleop = teleop_fields(frame, [out.engaged[a] for a in self.arms], [out.tracked[a] for a in self.arms],
-                               self._rtt_ms, input_hz) if recording else None
+        teleop = (
+            teleop_fields(
+                frame,
+                [out.engaged[a] for a in self.arms],
+                [out.tracked[a] for a in self.arms],
+                self._rtt_ms,
+                input_hz,
+            )
+            if recording
+            else None
+        )
         source = SOURCE_POLICY if driver == "policy" else SOURCE_OPERATOR
-        step, success, _ = control_step(env, before, q_exec, grippers, ee, teleop, source, q_recorded=q_target,
-                                        correction=self._safety_rad)
+        step, success, _ = control_step(
+            env,
+            before,
+            q_exec,
+            grippers,
+            ee,
+            teleop,
+            source,
+            q_recorded=q_target,
+            correction=self._safety_rad,
+        )
         if step is not None and self.recorder.append(now, step, success):
             self._toast("Success! Review, then save or discard", "success")
         self._success = success
@@ -877,12 +1043,20 @@ class Runtime:
         if self.policy is None or self.control_mode == "teleop":
             return "operator"
         if self.control_mode == "shared" and any(out.engaged.values()):
-            return "operator"  # the operator took over; the policy resumes when every arm is released
+            return (
+                "operator"  # the operator took over; the policy resumes when every arm is released
+            )
         return "policy"
 
     # -- feedback ------------------------------------------------------------------------------------
-    def _task_event(self, name: str, now: float, arm: str | None = None, obj: str | None = None,
-                    stage: str | None = None) -> None:
+    def _task_event(
+        self,
+        name: str,
+        now: float,
+        arm: str | None = None,
+        obj: str | None = None,
+        stage: str | None = None,
+    ) -> None:
         """A task event -> its cue (the task's `events` table, then the defaults) and its toast."""
         if arm is None and obj is not None:
             arm = self._last_holder.get(obj)
@@ -892,7 +1066,10 @@ class Runtime:
                 if e.get("toast"):
                     label = stage
                     if stage is not None:
-                        label = next((s["label"] for s in self._task_spec["stages"] if s["name"] == stage), stage)
+                        label = next(
+                            (s["label"] for s in self._task_spec["stages"] if s["name"] == stage),
+                            stage,
+                        )
                     self._toast(e["toast"].format(stage=label or "", object=obj or ""), "success")
                 return
 
@@ -913,8 +1090,17 @@ class Runtime:
                 if now >= self._quiet_until[a]:
                     cue = self.cfg.feedback.cues.get("hold")
                     if cue and cue.haptic:
-                        self._emit({"type": "haptic", "arm": a, "hand": self._hand_of.get(a),
-                                    "intensity": cue.haptic[0], "ms": int(cue.haptic[1]), "repeat": 1, "gap_ms": 0})
+                        self._emit(
+                            {
+                                "type": "haptic",
+                                "arm": a,
+                                "hand": self._hand_of.get(a),
+                                "intensity": cue.haptic[0],
+                                "ms": int(cue.haptic[1]),
+                                "repeat": 1,
+                                "gap_ms": 0,
+                            }
+                        )
                 self._hold_tick_at[a] = now + self.cfg.feedback.hold_tick_s
         self._held = held
 
@@ -923,9 +1109,14 @@ class Runtime:
         progress = env.progress()
         names = env.task.stage_names
         stage_objects = [s["object"] for s in self._task_spec["stages"]]
-        for k in range(self._progress, progress):       # a stage that was lost can fire again later
-            self._task_event("stage_reached", now, None, stage_objects[k] if k < len(stage_objects) else None,
-                             names[k] if k < len(names) else None)
+        for k in range(self._progress, progress):  # a stage that was lost can fire again later
+            self._task_event(
+                "stage_reached",
+                now,
+                None,
+                stage_objects[k] if k < len(stage_objects) else None,
+                names[k] if k < len(names) else None,
+            )
         for k in range(progress, self._progress):
             self._task_event("stage_lost", now, None, None, names[k] if k < len(names) else None)
         self._progress = progress
@@ -937,9 +1128,15 @@ class Runtime:
         link_table, arm_hit, tip_table = (bool(f) for f in self.env.contact_flags())
         table_hit = link_table or tip_table
         reach = {a: e[0] > self.cfg.ik.warn_m for a, e in self.ik.errors().items()}
-        blocked = self._safety_rad > self.cfg.safety.warn_rad  # the operator pushes into the table or the other arm
-        new = {"arm_collision": arm_hit, "table_collision": table_hit, "ik_saturated": any(reach.values()),
-               "blocked": blocked}
+        blocked = (
+            self._safety_rad > self.cfg.safety.warn_rad
+        )  # the operator pushes into the table or the other arm
+        new = {
+            "arm_collision": arm_hit,
+            "table_collision": table_hit,
+            "ik_saturated": any(reach.values()),
+            "blocked": blocked,
+        }
         for k, v in new.items():
             if v and not self._warn[k]:
                 self._cue("warn")
@@ -957,9 +1154,17 @@ class Runtime:
     # -- publish -------------------------------------------------------------------------------------
     def _publish(self, now: float, out, success: bool = False) -> None:
         env = self.env
-        engaged = [bool(out.engaged[a]) for a in self.arms] if out is not None and self._live_env is None else []
-        frame = pack_pose_frame(self._pose_seq + 1, _ms(), body_poses(env.data),
-                                pose_flags(engaged, self.recorder.recording))
+        engaged = (
+            [bool(out.engaged[a]) for a in self.arms]
+            if out is not None and self._live_env is None
+            else []
+        )
+        frame = pack_pose_frame(
+            self._pose_seq + 1,
+            _ms(),
+            body_poses(env.data),
+            pose_flags(engaged, self.recorder.recording),
+        )
         with self._out_lock:
             self._pose_seq += 1
             self._pose_frame = frame
@@ -971,12 +1176,18 @@ class Runtime:
 
     def _render_previews(self) -> None:
         env = self.env
-        if self._preview_model is not env.model:  # first use, or the scene changed: a renderer for this model
+        if (
+            self._preview_model is not env.model
+        ):  # first use, or the scene changed: a renderer for this model
             if self._preview_renderer is not None:
                 self._preview_renderer.close()
             self._preview_renderer, self._preview_model = None, env.model
             try:
-                cams = [c for c in (self.cfg.record.cameras or env.camera_names) if c in env.camera_names]
+                cams = [
+                    c
+                    for c in (self.cfg.record.cameras or env.camera_names)
+                    if c in env.camera_names
+                ]
                 self._preview_renderer = CameraRenderer(env.model, *PREVIEW_SIZE, cams)
             except Exception:  # noqa: BLE001 - previews are optional (no GL available)
                 log.exception("camera previews disabled: offscreen rendering failed")
@@ -994,25 +1205,40 @@ class Runtime:
             return None
         if self._review is None or self._review[0] != len(rec.steps):
             steps = rec.steps
-            data = {"obs/joint_vel": np.array([s["obs"]["joint_vel"] for s in steps]),
-                    "teleop/engaged": np.array([s["teleop"]["engaged"] for s in steps]),
-                    "task/progress": np.array([s["task"]["progress"] for s in steps]),
-                    "task/held": np.array([s["task"]["held"] for s in steps]),
-                    "contacts": np.array([s["contacts"] for s in steps]),
-                    "control/source": np.array([s["control"]["source"] for s in steps]),
-                    "safety/correction": np.array([s["safety"]["correction"] for s in steps])}
-            meta = {"stage_names": self.env.task.stage_names, "arms": self.arms, "objects": self.env.objects}
+            data = {
+                "obs/joint_vel": np.array([s["obs"]["joint_vel"] for s in steps]),
+                "teleop/engaged": np.array([s["teleop"]["engaged"] for s in steps]),
+                "task/progress": np.array([s["task"]["progress"] for s in steps]),
+                "task/held": np.array([s["task"]["held"] for s in steps]),
+                "contacts": np.array([s["contacts"] for s in steps]),
+                "control/source": np.array([s["control"]["source"] for s in steps]),
+                "safety/correction": np.array([s["safety"]["correction"] for s in steps]),
+            }
+            meta = {
+                "stage_names": self.env.task.stage_names,
+                "arms": self.arms,
+                "objects": self.env.objects,
+            }
             a = audit_arrays("take", self.env.control_hz, rec.success_seen, data, meta)
             why = verdict(a, self.cfg.curate, {})
             spans = [] if why else kept_spans(a, self.cfg.curate)
             if not why and not spans:
                 why = "nothing left after trimming"
-            self._review = (len(steps), {
-                "duration_s": round(a.duration_s, 1), "success": a.success, "idle_pct": round(100 * a.idle_frac),
-                "events": {k: a.contact_events[k] for k in CONTACT_KINDS}, "safety_events": a.safety_events,
-                "progress": int(data["task/progress"].max()), "stages": len(self.env.task.stage_names),
-                "rejected": why, "used_s": round(sum(e - s for s, e in spans) / a.fps, 1),
-                "tags": self._task_spec.get("tags", [])})
+            self._review = (
+                len(steps),
+                {
+                    "duration_s": round(a.duration_s, 1),
+                    "success": a.success,
+                    "idle_pct": round(100 * a.idle_frac),
+                    "events": {k: a.contact_events[k] for k in CONTACT_KINDS},
+                    "safety_events": a.safety_events,
+                    "progress": int(data["task/progress"].max()),
+                    "stages": len(self.env.task.stage_names),
+                    "rejected": why,
+                    "used_s": round(sum(e - s for s, e in spans) / a.fps, 1),
+                    "tags": self._task_spec.get("tags", []),
+                },
+            )
         return self._review[1]
 
     def _guide(self) -> dict | None:
@@ -1025,8 +1251,12 @@ class Runtime:
             return None
         p = env.data.xpos[env.world.body[goal["object"]]]
         d = np.asarray(goal["pos"]) - p
-        return {**goal, "dist_mm": round(float(np.linalg.norm(d)) * 1000, 1),
-                "xy_mm": round(float(np.linalg.norm(d[:2])) * 1000, 1), "z_mm": round(float(-d[2]) * 1000, 1)}
+        return {
+            **goal,
+            "dist_mm": round(float(np.linalg.norm(d)) * 1000, 1),
+            "xy_mm": round(float(np.linalg.norm(d[:2])) * 1000, 1),
+            "z_mm": round(float(-d[2]) * 1000, 1),
+        }
 
     def _next(self) -> dict | None:
         env = self.env
@@ -1039,7 +1269,10 @@ class Runtime:
         if obj in env.world.body:
             xy = env.data.xpos[env.world.body[obj]][:2]
             mounts = self.bundle.embodiment["arms"]
-            arm = min(self.arms, key=lambda a: float(np.linalg.norm(np.asarray(mounts[a]["pos"][:2]) - xy)))
+            arm = min(
+                self.arms,
+                key=lambda a: float(np.linalg.norm(np.asarray(mounts[a]["pos"][:2]) - xy)),
+            )
         return {"object": obj, "arm": arm}
 
     def _update_status(self, now: float, out, success: bool) -> None:
@@ -1067,7 +1300,9 @@ class Runtime:
             "countdown": round(rec.countdown_left(now), 2),
             "elapsed": round(rec.elapsed(now), 2),
             "steps": len(rec.steps),
-            "corrected_s": None if rec.corrected_from is None else round(rec.corrected_from / rec.fps, 2),
+            "corrected_s": None
+            if rec.corrected_from is None
+            else round(rec.corrected_from / rec.fps, 2),
             "auto_stop": rec.auto_stop,
             "success": bool(success),
             "success_seen": rec.success_seen,
@@ -1077,17 +1312,32 @@ class Runtime:
             "next": self._next(),
             "guide": self._guide(),
             "operator": self.cfg.record.operator,
-            "session": {"name": self.cfg.record.session, "saved": rec.saved_count, "discarded": rec.discarded_count,
-                        "target": self.cfg.record.target_takes,
-                        "elapsed_s": round(time.monotonic() - rec.session_start)},
+            "session": {
+                "name": self.cfg.record.session,
+                "saved": rec.saved_count,
+                "discarded": rec.discarded_count,
+                "target": self.cfg.record.target_takes,
+                "elapsed_s": round(time.monotonic() - rec.session_start),
+            },
             "engaged": {a: bool(out.engaged[a]) if out and live else False for a in arms},
             "tracked": {a: bool(out.tracked[a]) if out and live else False for a in arms},
             "mode_mismatch": bool(out.mode_mismatch) if out else False,
-            "sources": {h: (frame.hand(h).source if frame is not None and input_age < 1.0 else 0) for h in ("l", "r")},
-            "grippers": {a: round(float(out.grippers[i]), 3) if out and live else 1.0 for i, a in enumerate(arms)},
+            "sources": {
+                h: (frame.hand(h).source if frame is not None and input_age < 1.0 else 0)
+                for h in ("l", "r")
+            },
+            "grippers": {
+                a: round(float(out.grippers[i]), 3) if out and live else 1.0
+                for i, a in enumerate(arms)
+            },
             "ik_error_mm": {a: round(e[0] * 1000, 1) for a, e in errs.items()},
-            "out_of_reach": {a: bool(errs[a][0] > self.cfg.ik.warn_m) if a in errs else False for a in arms},
-            "ee_pos": {a: env.data.site_xpos[sid].round(4).tolist() for a, sid in zip(arms, env.b.tcp_sites)},
+            "out_of_reach": {
+                a: bool(errs[a][0] > self.cfg.ik.warn_m) if a in errs else False for a in arms
+            },
+            "ee_pos": {
+                a: env.data.site_xpos[sid].round(4).tolist()
+                for a, sid in zip(arms, env.b.tcp_sites)
+            },
             "warnings": dict(self._warn),
             "input_hz": round(rate, 1),
             "rtt_ms": round(self._rtt_ms, 1) if rate > 0 else None,
@@ -1095,22 +1345,49 @@ class Runtime:
             "connected": rate > 0,
             "placement": self.placement.column_major(),
             "table_offset": getattr(self.placement, "y_offset", 0.0),
-            "control": {"mode": self.control_mode, "driver": self._driver,
-                        "policy": None if self.policy is None else self.policy.name, "ref": self._policy_ref,
-                        "loading": self._policy_loading, "error": self._policy_error,
-                        "policy_s": round(self._policy_steps * self.dt, 1), "safety_rad": round(self._safety_rad, 3)},
+            "control": {
+                "mode": self.control_mode,
+                "driver": self._driver,
+                "policy": None if self.policy is None else self.policy.name,
+                "ref": self._policy_ref,
+                "loading": self._policy_loading,
+                "error": self._policy_error,
+                "policy_s": round(self._policy_steps * self.dt, 1),
+                "safety_rad": round(self._safety_rad, 3),
+                "target": None
+                if self._policy_target is None
+                else {a: p.round(4).tolist() for a, p in zip(arms, self._policy_target)},
+            },
             "review": self._review_summary(),
-            "edit": None if self._edit is None else {"moved": list(self._edit["moved"]),
-                                                     "file": str(self.bundle.path)},
-            "ghost": None if self._ghost is None else {"path": self._ghost["path"], "i": self._ghost["i"],
-                                                       "n": len(self._ghost["states"])},
-            "branch": None if self._branch is None else {"of": self._branch["of"], "step": self._branch["step"],
-                                                          "frozen": self._branch["frozen"]},
-            "replay": None if self._replay is None else {
-                "path": self._replay["path"], "i": self._replay["i"], "n": len(self._replay["states"]),
+            "edit": None
+            if self._edit is None
+            else {"moved": list(self._edit["moved"]), "file": str(self.bundle.path)},
+            "ghost": None
+            if self._ghost is None
+            else {
+                "path": self._ghost["path"],
+                "i": self._ghost["i"],
+                "n": len(self._ghost["states"]),
+            },
+            "branch": None
+            if self._branch is None
+            else {
+                "of": self._branch["of"],
+                "step": self._branch["step"],
+                "frozen": self._branch["frozen"],
+            },
+            "replay": None
+            if self._replay is None
+            else {
+                "path": self._replay["path"],
+                "i": self._replay["i"],
+                "n": len(self._replay["states"]),
                 "fps": int(self._replay["meta"].get("fps", env.control_hz)),
-                "paused": self._replay["paused"], "speed": self._replay_speed, "loop": self._replay_loop,
-                "foreign": not live},
+                "paused": self._replay["paused"],
+                "speed": self._replay_speed,
+                "loop": self._replay_loop,
+                "foreign": not live,
+            },
         }
         with self._out_lock:
             self._status = status

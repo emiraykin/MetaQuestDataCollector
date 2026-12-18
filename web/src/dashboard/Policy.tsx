@@ -9,8 +9,11 @@ const ARGS_KEY = "xrc.policyArgs";
 const remembered = (k: string, d: string) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
 const remember = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private window */ } };
 
-/** The loaded policy and who drives: run / stop / shared, and a fresh scene to start from. */
-export function PolicyControl({ status, cmd }: { status: Status | null; cmd: Cmd }) {
+/** The loaded policy and who drives: run / stop / shared, and a fresh scene to start from. showTarget: draw the
+ *  policy's TCP target in the 3D view (a dashboard-only preference, kept by App). */
+export function PolicyControl({ status, cmd, showTarget, setShowTarget }: {
+  status: Status | null; cmd: Cmd; showTarget: boolean; setShowTarget: (on: boolean) => void;
+}) {
   const c = status?.control;
   const [ref, setRef] = useState(() => remembered(REF_KEY, ""));
   const [args, setArgs] = useState(() => remembered(ARGS_KEY, ""));
@@ -53,6 +56,9 @@ export function PolicyControl({ status, cmd }: { status: Status | null; cmd: Cmd
             <span>policy time <b>{(c.policy_s ?? 0).toFixed(1)} s</b></span>
             <span title="How much the safety filter changed the last joint targets">safety Δ <b>{c.safety_rad.toFixed(3)}</b> rad</span>
           </div>
+          <label className="toggle policy-target" title="A sphere per arm in the 3D view where the policy wants the gripper (its targets before the safety filter)">
+            <input type="checkbox" checked={showTarget} onChange={(e) => setShowTarget(e.target.checked)} /> Show target
+          </label>
         </>
       ) : (
         !c?.loading && <p className="muted">No policy loaded. Enter a runner below and press <b>Load</b>.</p>
