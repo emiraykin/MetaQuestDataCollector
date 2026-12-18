@@ -351,6 +351,18 @@ Human demonstrations only (`cups_v2`, corrected takes excluded): 101 narrow-gras
 Each policy is evaluated using 50 rollouts with a max duration of 20s (same start layouts as above).
 All results were measured with MuJoCo 4.0.1.
 
+### Potentially best combinations
+The five most promising recipes (50 rollouts, 20s), ranked by their best measured success. The failures of the
+first run of each are broken down under "Failure reasons" below.
+
+| # | Policy | Space | Infer | Execute | Dataset | Cameras | Freq | Best success | Other runs |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Diffusion | q | 1.6s | .8s | narrow + wide | left, right, wrist | 10Hz | **82%** (150k, 2nd run) | 80% at 200k; 74% at 150k |
+| 2 | Diffusion | q | 1.6s | .8s | narrow + wide | left, wrist | 10Hz | **80%** (150k, 2nd run) | 74% at 150k |
+| 3 | ACT | q | 1s | 1s | narrow | left, wrist | 25Hz | **68%** (40k) | 62% at 40k (2nd run) |
+| 4 | Diffusion | q | 1.6s | .8s | narrow | left, right, wrist | 10Hz | **68%** (80k) | |
+| 5 | ACT multicam | ee | 1s | 1s | narrow | left, right, wrist | 10Hz | **66%** (45k) | |
+
 ### Training setup
 
 | Policy | Settings |
@@ -487,6 +499,37 @@ Same with ACT (one shared ResNet).
 | ee    | 1s | 1s  | narrow | 30k | 64% |
 | ee    | 1s | 1s  | narrow | 45k | 58% |
 | ee    | 1s | 1s  | narrow | 60k | 54% |
+
+### Failure reasons
+The first 50 rollouts of the five combinations above, in the same order and from the run listed as their best
+success (20s limit), sorted by how each episode ended. Classified from the saved rollouts (`--save`) with
+`outputs/scripts/classify_rollouts.py`, cut at 20s.
+
+| Failure | Diffusion, n + w, 3 cams, 150k (2nd run) | Diffusion, n + w, left + wrist, 150k (2nd run) | ACT, narrow, 25Hz, left + wrist, 40k | Diffusion, narrow, 3 cams, 80k | ACT multicam, ee, narrow, 45k |
+| --- | --- | --- | --- | --- | --- |
+| grasp missed (red cup never lifted) | 2 | 3 | 7 | 4 | 8 |
+| red cup knocked over before the grasp | 1 | 2 | 3 | 3 | 2 |
+| green cup tipped over | 3 | 3 | 0 | 4 | 3 |
+| red cup released on the rim / tilted | 0 | 1 | 1 | 1 | 1 |
+| red cup dropped beside the green one | 0 | 0 | 4 | 1 | 0 |
+| still holding the red cup at 20s | 1 | 0 | 1 | 3 | 1 |
+| stacked, but only after 20s | 2 | 1 | 0 | 0 | 2 |
+| **success** | **41 (82%)** | **40 (80%)** | **34 (68%)** | **34 (68%)** | **33 (66%)** |
+
+Where the failures come from, as a share of each policy's failures:
+
+| Share of the failures | Diffusion, n + w, 3 cams, 150k (2nd run) | Diffusion, n + w, left + wrist, 150k (2nd run) | ACT, narrow, 25Hz, left + wrist, 40k | Diffusion, narrow, 3 cams, 80k | ACT multicam, ee, narrow, 45k |
+| --- | --- | --- | --- | --- | --- |
+| **success rate** | **82%** (41/50) | **80%** (40/50) | **68%** (34/50) | **68%** (34/50) | **66%** (33/50) |
+| Grasp (missed, or red cup knocked over) | 33% (3) | 50% (5) | 62% (10) | 44% (7) | 59% (10) |
+| Placing (green cup tipped, red cup on the rim) | 33% (3) | 40% (4) | 6% (1) | 31% (5) | 24% (4) |
+| Carrying / releasing (dropped beside, still holding) | 11% (1) | 0% (0) | 31% (5) | 25% (4) | 6% (1) |
+| Too slow (stacked after 20s) | 22% (2) | 10% (1) | 0% (0) | 0% (0) | 12% (2) |
+| **failures** | **9** (18%) | **10** (20%) | **16** (32%) | **16** (32%) | **17** (34%) |
+
+ACT loses most of its episodes at the grasp (59–62% of its failures); at 25Hz another 31% come while carrying or
+releasing. The two best Diffusion policies fail only 9–10 times in 50, spread over grasping, placing (the red cup
+hits the green one, which tips over) and a few that stack only after 20s.
 
 ### Conclusion
 Diffusion Policy on narrow + wide data reaches 74–82%, while no ACT setup got past 66–68%. Executing a whole 2s or
