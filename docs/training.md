@@ -129,12 +129,12 @@ since the export: the rollout still runs, but check that the change doesn't alte
 | `--video-cameras a,b` | which cameras go in the videos (default: all of the scene's) |
 | `--out <file.json>` | per-episode results (seed, success, time, stages reached) |
 | `--viewer` | watch live in MuJoCo's viewer, slowed to real time; closing the window stops the run |
+| `--no-safety` | skip the safety filter |
 
 The viewer and the videos also show what the policy is doing: the policy frame, which chunk runs and at which
 entry, when the next image is taken, `CALCULATING` (yellow in videos) while a delayed chunk is on its way and
 `APPLIED` (green) when a new chunk takes over. Any runner can supply these rows through an optional
 `overlay() -> [(label, text, kind)]` method.
-| `--no-safety` | skip the safety filter |
 
 The LeRobot runner takes `n_action_steps` (actions executed per prediction) and, for ACT,
 `temporal_ensemble_coeff`. With a coefficient (0.01 as in the ACT paper), the policy predicts a chunk every
@@ -344,6 +344,154 @@ Baseline: with all three cameras, everything else remains the same.
 
 ### Conclusion
 Wrist camera is important, but one side camera seems to be sufficient.
+
+
+## Emir's Results
+Human demonstrations only (`cups_v2`, corrected takes excluded): 101 narrow-grasp and 92 wide-grasp episodes.
+Each policy is evaluated using 50 rollouts with a max duration of 20s (same start layouts as above).
+All results were measured with MuJoCo 4.0.1.
+
+### Training setup
+
+| Policy | Settings |
+| --- | --- |
+| ACT | ResNet-18 (ImageNet), `dim_model` 512, 4 encoder / 1 decoder layers, VAE with `kl_weight` 10, dropout 0.1, batch size 64, lr 5e-5 (backbone 5e-5), constant lr, no augmentation |
+| ACT multicam | same as ACT, but one ResNet-18 per camera (`--policy.type=act_multicam`, `training/lerobot_policy_act_multicam`) |
+| Diffusion | ResNet-18 (ImageNet), one encoder per camera, random crop 208×208, U-Net [512, 1024, 2048], 2 observation steps, DDIM with 10 inference steps (100 train steps), batch size 64, lr 1e-4, cosine schedule with 500 warm-up steps |
+
+- **Datasets:** exported with `xrc export --exporter lerobot --tags narrow-grasp|wide-grasp`, images 224×224.
+  "narrow + wide" is both exports merged (193 episodes).
+- **Space:** `q` = joint state (7 joints + gripper width) and joint actions; `ee` = TCP pose + gripper width as state
+  and TCP poses as actions (`--state gripper_width,ee_pose --action ee`, no joint angles); `ee → q` = TCP-pose
+  state with joint actions.
+- **2nd run:** the same checkpoint evaluated again on the same 50 layouts. Diffusion samples new noise for every
+  prediction and GPU inference isn't bit-exact, so the same policy can land 8 points apart.
+
+### Diffusion Policy
+10Hz, left and wrist camera.
+
+| Space | Infer | Execute | Dataset | Checkpoint | Success |
+| --- | --- | --- | --- | --- | --- |
+| q     | 1.6s | .8s | narrow + wide | 100k | 64% |
+| q     | 1.6s | .8s | narrow + wide | 125k | 70% |
+| q     | 1.6s | .8s | narrow + wide | 150k | 74% |
+| q     | 1.6s | .8s | narrow + wide | 150k (2nd run) | 80% |
+
+10Hz, all three cameras.
+
+| Space | Infer | Execute | Dataset | Checkpoint | Success |
+| --- | --- | --- | --- | --- | --- |
+| q     | 1.6s | .8s | narrow + wide | 50k  | 68% |
+| q     | 1.6s | .8s | narrow + wide | 75k  | 72% |
+| q     | 1.6s | .8s | narrow + wide | 100k | 74% |
+| q     | 1.6s | .4s | narrow + wide | 100k | 70% |
+| q     | 1.6s | .8s | narrow + wide | 150k | 74% |
+| q     | 1.6s | .8s | narrow + wide | 150k (2nd run) | **82%** |
+| q     | 1.6s | .8s | narrow + wide | 200k | 80% |
+|       |      |     |               |      |     |
+| q     | 1.6s | .8s | narrow | 25k  | 54% |
+| q     | 1.6s | .8s | narrow | 50k  | 54% |
+| q     | 1.6s | .8s | narrow | 75k  | 52% |
+| q     | 1.6s | .8s | narrow | 80k  | 68% |
+| q     | 1.6s | .8s | narrow | 90k  | 56% |
+| q     | 1.6s | .8s | narrow | 100k | 58% |
+
+### ACT
+10Hz, all three cameras.
+
+| Space | Infer | Execute | Dataset | Checkpoint | Success |
+| --- | --- | --- | --- | --- | --- |
+| q     | 1s | 1s  | narrow | 15k | 52% |
+| q     | 1s | 1s  | narrow | 30k | 58% |
+| q     | 1s | 1s  | narrow | 45k | 56% |
+| q     | 1s | temporal ensembling 0.01 | narrow | 15k | 50% |
+| q     | 2s | 1s  | narrow | 15k | 62% |
+| q     | 2s | 2s  | narrow | 15k | 38% |
+|       |    |     |        |     |     |
+| q     | 1s | 1s  | wide   | 15k | 32% |
+| q     | 1s | temporal ensembling 0.01 | wide | 15k | 34% |
+| q     | 2s | 1s  | wide   | 15k | 34% |
+| q     | 2s | 2s  | wide   | 15k | 24% |
+
+10Hz, left and wrist camera.
+
+| Space | Infer | Execute | Dataset | Checkpoint | Success |
+| --- | --- | --- | --- | --- | --- |
+| q     | 1s | 1s  | narrow | 20k | 58% |
+| q     | 1s | 1s  | narrow | 40k | 52% |
+| q     | 1s | 1s  | narrow | 60k | 56% |
+| q     | 1s | 1s  | narrow | 80k | 62% |
+
+25Hz, left and wrist camera.
+
+| Space | Infer | Execute | Dataset | Checkpoint | Success |
+| --- | --- | --- | --- | --- | --- |
+| q     | 1s | 1s  | narrow | 20k | 58% |
+| q     | 1s | 1s  | narrow | 40k | **68%** |
+| q     | 1s | 1s  | narrow | 40k (2nd run) | 62% |
+| q     | 1s | 1s  | narrow | 60k | 52% |
+| q     | 1s | 1s  | narrow | 80k | 54% |
+| q     | 1s | .5s | narrow | 40k | 56% |
+| q     | 1s | temporal ensembling 0.01 | narrow | 40k | 54% |
+|       |    |     |        |     |     |
+| q     | 4s | 1s  | narrow | 20k | 64% |
+| q     | 4s | 1s  | narrow | 30k | 54% |
+| q     | 4s | 1s  | narrow | 40k | 66% |
+| q     | 4s | 1s  | narrow | 50k | 60% |
+| q     | 4s | 1s  | narrow | 60k | 58% |
+| q     | 4s | 4s  | narrow | 40k | 30% |
+| q     | 4s | 4s  | narrow | 60k | 32% |
+
+Same, but batch size 8 and lr 1e-5.
+
+| Space | Infer | Execute | Dataset | Checkpoint | Success |
+| --- | --- | --- | --- | --- | --- |
+| q     | 1s | 1s  | narrow | 60k | 46% |
+| q     | 1s | 1s  | narrow | 80k | 50% |
+
+25Hz, left and right camera instead of wrist.
+
+| Space | Infer | Execute | Dataset | Checkpoint | Success |
+| --- | --- | --- | --- | --- | --- |
+| q     | 1s | 1s  | narrow | 30k | 46% |
+| q     | 1s | 1s  | narrow | 40k | 40% |
+
+ACT multicam (one ResNet per camera), 10Hz, all three cameras.
+
+| Space | Infer | Execute | Dataset | Checkpoint | Success |
+| --- | --- | --- | --- | --- | --- |
+| q     | 1s | 1s  | narrow | 15k  | 36% |
+| q     | 1s | 1s  | narrow | 30k  | 40% |
+| q     | 1s | 1s  | narrow | 45k  | 66% |
+| q     | 1s | 1s  | narrow | 60k  | 60% |
+| q     | 1s | 1s  | narrow | 75k  | 56% |
+| q     | 1s | 1s  | narrow | 90k  | 56% |
+|       |    |     |        |      |     |
+| ee → q | 1s | 1s | narrow | 30k  | 52% |
+| ee → q | 1s | 1s | narrow | 45k  | 46% |
+|       |    |     |        |      |     |
+| ee    | 1s | 1s  | narrow | 30k  | 66% |
+| ee    | 1s | 1s  | narrow | 45k  | 66% |
+| ee    | 1s | 1s  | narrow | 60k  | 60% |
+| ee    | 1s | 1s  | narrow | 75k  | 58% |
+| ee    | 1s | 1s  | narrow | 90k  | 64% |
+| ee    | 1s | 1s  | narrow | 105k | 56% |
+| ee    | 1s | 1s  | narrow | 120k | 54% |
+| ee    | 1s | 1s  | narrow | 150k | 48% |
+
+Same with ACT (one shared ResNet).
+
+| Space | Infer | Execute | Dataset | Checkpoint | Success |
+| --- | --- | --- | --- | --- | --- |
+| ee    | 1s | 1s  | narrow | 15k | 66% |
+| ee    | 1s | 1s  | narrow | 30k | 64% |
+| ee    | 1s | 1s  | narrow | 45k | 58% |
+| ee    | 1s | 1s  | narrow | 60k | 54% |
+
+### Conclusion
+Diffusion Policy on narrow + wide data reaches 74–82%, while no ACT setup got past 66–68%. Executing a whole 2s or
+4s chunk is always worse than re-planning every 1s. For ACT, frame rate, horizon, one ResNet per camera, TCP-pose
+actions and temporal ensembling made no clear difference; its best checkpoints come early (20–45k).
 
 
 ## Drive with it in VR
